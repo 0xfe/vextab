@@ -57,7 +57,7 @@ QUnit.module('External playback overlay', () => {
         assert.closeTo(physical.x, screenX, 0.1);
         assert.closeTo(physical.y, screenY, 0.1);
         assert.strictEqual(document.elementFromPoint(screenX, screenY), pointerTarget);
-        assert.deepEqual(view.layoutMap.hitTest({x: cursor.x, y: cursor.staffCenterY}).offset, 1/8);
+        assert.closeTo(view.layoutMap.hitTest({ x: cursor.x, y: cursor.staffCenterY }).offset, 1/8, 1e-9);
         const release = { ...location, offset: 0.49 };
         overlay.setPosition(release, 60);
         const opacity = () => Number(host.querySelector('.vextab-playback-ink ellipse').getAttribute('opacity'));
