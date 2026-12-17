@@ -104,6 +104,8 @@ const playback: PlaybackPlugin = {
 - The destination of a connected attack sets `note.guitar.connection` to `'hammer'`, `'pull'` or `'slide'`. A plugin can choose a transition sample for that string. A written `gliss` supplies a pitch ramp.
 - Vibrato sets `note.guitar.vibrato` to `'normal'` or `'wide'`. Only the strings selected by a palm mute receive `note.guitar.palmMute === true`. Plugins can ignore these fields.
 - A [let-ring span](grammarv2.md#expressive-score-commands) extends each selected string’s `duration` through the last beat of the span. A new strike on the same string in any voice ends the previous note.
+- A bend on a tied continuation starts with a flat segment through its written onset. The plugin receives one note for the entire tie.
+- A `whammy` gesture adds its pitch change to every sounding string of that guitar. The `bend` array combines the arm movement with any individual string bend. A note picked during the gesture can have an initial point at time zero. Without a `release`, strings already ringing keep the offset. New picks after the marked attack start at their written fret.
 - A session may expose a `currentTime` getter in seconds to use its audio clock for onsets and the cursor. Otherwise VexTab uses the browser's monotonic clock.
 - Honour the abort signal during asynchronous preparation. Stop, redraw, disposal and navigation away from the page invalidate pending playback. An already-open session receives `stop()` on cancellation, error or completion.
 - `player.play()` resolves on completion or Stop and rejects on instrument errors. UI controls also show errors beside the score.

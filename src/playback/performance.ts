@@ -3,6 +3,7 @@ import type { createPerformer, PerformanceBar } from './performer';
 import { measureVisits } from './visits';
 import { decorateAttack } from './decorations';
 import { guitarStrings } from './guitar';
+import { applyTremoloArm, armMove, type ArmMove } from './pitch';
 import VexFlow, { KeyManager } from 'vexflow/core';
 import { midiPitch } from '../score/music';
 import type { SourceRange } from '../score/source';
@@ -24,11 +25,13 @@ function seconds(value: string, whole: number) {
   return n / d * whole;
 }
 
+/** Convert the written fraction of a sounding head into seconds since its initial pick. */
+type PhaseTime = (fraction: readonly number[]) => number;
+
 /** Keep a continuation flat up to its written onset, then bend on its own clock. */
-function appendStringBend(note: PlaybackNote, event: Attack, head: Head, duration: number, offset = 0) {
+function appendStringBend(note: PlaybackNote, event: Attack, head: Head, time: PhaseTime, offset = 0) {
   const spec = head.bend ?? event.bend?.spec;
   if (!spec || spec.string !== head.position?.str) return;
-  const time = (fraction: readonly number[]) => offset + duration * fraction[0] / fraction[1];
   const points = [...(note.bend ?? [])];
   const last = points[points.length - 1];
   if (offset > (last?.time ?? 0)) points.push({ time: offset, semitones: last?.semitones ?? 0 });
@@ -39,11 +42,11 @@ function appendStringBend(note: PlaybackNote, event: Attack, head: Head, duratio
 }
 
 /** Pick a new sounding head and apply only its own string contour. */
-function scoreNote(event: Attack, head: Head, duration: number) {
+function scoreNote(event: Attack, head: Head, duration: number, phase: PhaseTime) {
   if (head.midi !== undefined && !event.silent) return { pitch: head.midi, duration, velocity: 100 } as PlaybackNote;
   if (!head.sounding || event.silent) return;
   const note = soundingNote(head.sounding, duration, head.prebend?.release && head.prebend.semitones);
-  if (note) appendStringBend(note, event, head, duration);
+  if (note) appendStringBend(note, event, head, phase);
   return note;
 }
 
@@ -234,6 +237,7 @@ export function scorePerformance(score: ParsedScore, tempo: number, mark?: (id: 
   const sounding = new Map<string, { note: PlaybackNote; start: number; barNumber:number; writtenEnd:number }>();
   const expressive = !!take && !take.literal;
   const strings = guitarStrings(score, expressive);
+  const arm: ArmMove[] = [];
   let hasSilentHeads = false;
   const { tempi, tempoChanges, velocities } = expression(score, tempo, expressive);
   const slurEnds = new Set((score.spans ?? []).filter(s => s.kind === 'slur').map(s => s.to));
@@ -297,7 +301,11 @@ export function scorePerformance(score: ParsedScore, tempo: number, mark?: (id: 
     if (bars && seconds(measure.span, whole) > 0) bars.push(performanceBar(measure, whole, slurEnds, elapsed, segments.length > 1 ? rate / 4 : undefined));
     const inBar = new Map<string, PlaybackEvent>();
     for (const { attack, time } of attacks) {
-      const duration = elapsed(seconds(attack.onset, 1) + seconds(attack.duration, 1)) - elapsed(seconds(attack.onset, 1));
+      const onset = seconds(attack.onset, 1), length = seconds(attack.duration, 1);
+      const duration = elapsed(onset + length) - elapsed(onset);
+      if (attack.whammy) {
+        arm.push(armMove(attack.whammy, fraction => bar + elapsed(onset + length * fraction)));
+      }
       if (downs.has(attack.id)) held.set(downs.get(attack.id), time);
       if (held.has(attack.id)) {
         windows.push({ start: held.get(attack.id), end: onsetLifts.has(attack.id) ? time : time + duration });
@@ -318,25 +326,26 @@ export function scorePerformance(score: ParsedScore, tempo: number, mark?: (id: 
         decorations.set(attack.id, { attack, key: keys.get(key), graceShare });
       }
       attack.heads.forEach((head, i) => {
-        const headDuration = head.sustain
-          ? elapsed(seconds(attack.onset, 1) + seconds(head.sustain, 1)) - elapsed(seconds(attack.onset, 1))
-          : duration;
+        const headLength = head.sustain ? seconds(head.sustain, 1) : length;
+        const headDuration = head.sustain ? elapsed(onset + headLength) - elapsed(onset) : duration;
         const id = attack.id + ':' + i;
         const tie = prior.get(id);
         const tied = tie && sounding.get(tie.from + ':' + tie.fromHead);
+        const offset = tied ? time - tied.start : 0;
+        const phase: PhaseTime = ([n, d]) => offset + (elapsed(onset + headLength * n / d) - elapsed(onset));
         if (tied) {
           if (expressive) tied.note.holdRelease = true;
           tied.note.duration = Math.max(tied.note.duration, time + headDuration - tied.start);
-          appendStringBend(tied.note, attack, head, headDuration, time - tied.start);
+          appendStringBend(tied.note, attack, head, phase, offset);
           if (tie.bend) {
             const { semitones, hold, release } = tie.bend;
             tied.note.bend = [...(tied.note.bend ?? []),
-              { time: time - tied.start + headDuration * hold[0] / hold[1], semitones },
-              { time: time - tied.start + headDuration * release[0] / release[1], semitones: 0 }];
+              { time: phase(hold), semitones },
+              { time: phase(release), semitones: 0 }];
           }
           sounding.set(id, { ...tied, barNumber: number, writtenEnd: time + headDuration });
         } else {
-          const note = scoreNote(attack, head, headDuration);
+          const note = scoreNote(attack, head, headDuration, phase);
           if (note) {
             const gliss = glissandi.get(id);
             const source = gliss && sounding.get(gliss.from + ':' + gliss.fromHead);
@@ -390,6 +399,7 @@ export function scorePerformance(score: ParsedScore, tempo: number, mark?: (id: 
   if (hasSilentHeads) for (const event of sounded) event.notes = event.notes.filter(note => note.velocity !== 0);
   sounded.sort((a,b) => a.time - b.time);
   sustainNotes(sounded, windows, expressive);
+  applyTremoloArm(sounded, arm);
   return { events: sounded, duration: bar };
 }
 

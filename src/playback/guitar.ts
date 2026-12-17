@@ -1,5 +1,6 @@
 // Resolve selected strings in written voices and track their lifetimes on one guitar's performed clock.
 import type { Attack, Head, ParsedScore } from '../score/model';
+import { pitchAt } from './pitch';
 import type { PlaybackNote } from './transport';
 
 /** The same written head can be muted and covered by a sustain instruction. */
@@ -52,6 +53,10 @@ export function guitarStrings(score: ParsedScore, expressive: boolean) {
     if (!active) return;
     const { note, start, end } = active;
     if (time > start) note.duration = Math.min(time - start, Math.max(note.duration, (end ?? time) - start));
+    if (note.bend?.some(point => point.time > note.duration)) {
+      const final = { time: note.duration, semitones: pitchAt(note.bend, note.duration) };
+      note.bend = [...note.bend.filter(point => point.time < note.duration), final];
+    }
     ringing.delete(string);
   }
 

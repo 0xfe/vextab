@@ -1,5 +1,6 @@
 // Adapter for a host-owned SpessaSynth synthesizer and SoundFont. No runtime import.
-import type { PlaybackNote, PlaybackPlugin, PlaybackSession, PitchPoint } from './transport';
+import { pitchAt } from './pitch';
+import type { PlaybackNote, PlaybackPlugin, PlaybackSession } from './transport';
 
 /** Structural subset of WorkletSynthesizer. The caller loads its worklet and sound bank. */
 export interface SpessaSynthHost {
@@ -14,19 +15,6 @@ export interface SpessaSynthHost {
 
 /** A bent voice owns a channel until its pitch wheel has returned to centre. */
 interface SoundingVoice { channel: number; note: PlaybackNote; start: number; range: number }
-
-/** Interpolate relative semitones on a single sounding string. */
-function pitchAt(points: readonly PitchPoint[], elapsed: number): number {
-  let previous = { time: 0, semitones: 0 };
-  for (const point of points) {
-    if (elapsed < point.time) {
-      return previous.semitones + (point.semitones - previous.semitones) *
-        (elapsed - previous.time) / (point.time - previous.time);
-    }
-    previous = point;
-  }
-  return previous.semitones;
-}
 
 /** Reserve melodic channels for this adapter. Pass distinct channels when sharing a synth with other music. */
 export function createSpessaSynthPlayback(synth: SpessaSynthHost,
