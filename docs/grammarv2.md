@@ -425,6 +425,8 @@ Read `result.diagnostics` for source ranges and `result.publication.pages` for s
 
 ## Expressive score commands
 
+See [Guitar parts on screen and in print](guitar.md) for a complete example with bend amounts, technique fonts and separate TAB and notation parts.
+
 | Write | Meaning |
 | --- | --- |
 | `C4[verse one "ev" hyphen, verse two "I" elide "am"]` | Attach independent named underlays to one attack. A hyphen finds the next syllable of its verse. `extend=2` carries a word through two following events in the same voice, including across a bar. |

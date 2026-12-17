@@ -128,6 +128,20 @@ guitar {
   :h (5/2 7/3[bend +2 rise=1/2 hold=3/4 release=1/1]) |
   palmMute strings(6) { :q 0/6 3/6 } |
 }</pre>
+  <h3>Let the strings ring</h3>
+  <p>Play the first bar and listen for the low A underneath the other three notes. Each string keeps ringing to the barline. In the second bar, both strings dip by three semitones together and return to pitch.</p>
+  <pre data-score>play { tempo 90 instrument 24 }
+guitar {
+  view both
+  letRing { :q 0/5 2/4 2/3 0/2 } |
+  :w (5/1 7/2)[whammy -3 dip=1/2 hold=3/4 release=1] |
+}</pre>
+  <p>Try <code>letRing strings(5 4)</code> to sustain just the two lower strings. The notes still start a beat apart. Change <code>view both</code> to <code>view notation</code> to read the same instructions on the staff alone.</p>
+  <h3>Touch an octave harmonic</h3>
+  <p>Keep your finger on fret seven of the second string. For the second half note, touch the same string lightly at fret nineteen. Look for the repeated seven in TAB and listen for the octave leap.</p>
+  <pre data-score>play { tempo 80 instrument 24 }
+guitar { view both :h 7/2 7/2[harmonic 19] | }</pre>
+  <p>Both fret numbers count from the capo. An artificial octave harmonic needs a touch point twelve frets above the stopped note.</p>
   <h3>Open-ended slides</h3>
   <p>A guitarist can slide into a note without specifying the starting fret. Look at the two approaches to fret nine in bar one. The first rises into the note and the second falls into it. In bar two, the marks show the direction of travel after the attack.</p>
   <pre data-score>alias approach="slideIn below" leave="slideOut below"
