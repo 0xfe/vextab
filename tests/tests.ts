@@ -2,6 +2,7 @@
 import './engraving';
 import './layout-map';
 import './playback-overlay';
+import './smooth-barlines';
 import './part-engraving';
 import './drums';
 import './open-slides';

@@ -1,8 +1,14 @@
 // Seek the guide's playback ink directly in written score time on SVG or Canvas.
-import { wholeNotes, type ScoreLayoutMap, type ScoreLocation } from '../score/layout-map';
+import { wholeNotes, type ScoreLayoutMap, type ScoreLayoutPosition, type ScoreLocation } from '../score/layout-map';
 import type { ParsedScore } from '../score/model';
 import type { Geometry, Point } from './geometry';
 import { anticipation, glowOpacity, PlaybackInk, svg } from './ink';
+
+/** Settings for a host-driven overlay. The default bar follows the written columns exactly. */
+export interface PlaybackOverlayOptions {
+  /** Ease the bar across the extra space before the next downbeat on this system. */
+  smoothBarlines?: boolean;
+}
 
 /** A host clock supplies each position explicitly, including repeats, seeks and manual scrubbing. */
 export interface PlaybackOverlay {
@@ -48,6 +54,30 @@ function writtenPulses(scores: readonly ParsedScore[], geometry: Geometry): Puls
   return bars;
 }
 
+/** Leave every printed attack in place, even if the final note is shorter than a sixteenth. */
+function barlineWindows(scores: readonly ParsedScore[]) {
+  return scores[0].measures.map((measure, i) => {
+    const end = wholeNotes(measure.span);
+    let start = Math.max(0, end - 1 / 16);
+    for (const score of scores) for (const voice of score.measures[i].voices) {
+      const last = voice.events[voice.events.length - 1];
+      if (last) start = Math.max(start, wholeNotes(last.onset));
+    }
+    return { start, end };
+  });
+}
+
+/** Add only the gap beyond the barline. A seek has no dependency on the previous frame. */
+function smoothBarX(map: ScoreLayoutMap, at: ScoreLayoutPosition, { start, end }: { start: number; end: number }) {
+  if (at.offset <= start) return at.x;
+  const next = map.positionAt({ partIndex: at.partIndex, staffIndex: at.staffIndex, measure: at.measure + 1, offset: 0 });
+  if (!next || next.system !== at.system) return at.x;
+  if (at.offset === end) return next.x;
+  const progress = (at.offset - start) / (end - start);
+  // A cubic with zero slope at both ends eases the extra travel into the existing motion.
+  return at.x + (next.x - at.staffBounds.right) * progress * progress * (3 - 2 * progress);
+}
+
 /** Place transparent ink over the Canvas's displayed rectangle, including CSS zoom and scaling. */
 function canvasLayer(canvas: HTMLCanvasElement, parent: HTMLElement) {
   const width = parseFloat(canvas.style.width), height = parseFloat(canvas.style.height);
@@ -70,9 +100,10 @@ function canvasLayer(canvas: HTMLCanvasElement, parent: HTMLElement) {
 
 /** Render one position synchronously. No instrument, timer, or animation frame is needed. */
 export function writtenPlaybackOverlay(container: HTMLElement, surface: SVGSVGElement | HTMLCanvasElement, map: ScoreLayoutMap,
-  scores: readonly ParsedScore[], geometry: Geometry): PlaybackOverlay {
+  scores: readonly ParsedScore[], geometry: Geometry, options: PlaybackOverlayOptions = {}): PlaybackOverlay {
   const ink = new PlaybackInk();
   const bars = writtenPulses(scores, geometry);
+  const windows = options.smoothBarlines && barlineWindows(scores);
   const canvas = surface instanceof HTMLCanvasElement ? canvasLayer(surface, container) : undefined;
   const paper = canvas?.paper ?? surface;
   const defaultTempo = scores[0].playback?.tempo ?? 120;
@@ -86,7 +117,8 @@ export function writtenPlaybackOverlay(container: HTMLElement, surface: SVGSVGEl
       if (!at) { ink.layer.remove(); return; }
       canvas?.align();
       if (!ink.layer.parentNode) paper.append(ink.layer);
-      ink.bar.setAttribute('transform', 'translate(' + at.x + ' 0)');
+      const x = windows ? smoothBarX(map, at, windows[at.measure - 1]) : at.x;
+      ink.bar.setAttribute('transform', 'translate(' + x + ' 0)');
       ink.bar.setAttribute('y1', String(at.systemBounds.top));
       ink.bar.setAttribute('y2', String(at.systemBounds.bottom));
 

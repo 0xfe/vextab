@@ -63,6 +63,8 @@ ink.setPosition(saved);     // Resume at the saved address.
 ink.dispose();              // Release the overlay when replacing the view.
 ```
 
+Use `view.createPlaybackOverlay({ smoothBarlines: true })` to move the bar continuously into the next downbeat on the same system. It covers the gap during the final sixteenth of the measure, starting later if a shorter note begins there. Only the bar moves. The written map, hit testing and note glows keep their original positions. A system break, loop or seek still moves the overlay immediately.
+
 The address selects a column on the shared system. Every displayed voice contributes its sounding heads, including held chords, both piano hands and simultaneous conductor parts. Rests and silent heads carry no glow. The bar spans the active system, and pointer events pass through to the score. An address outside the rendered score clears the overlay.
 
 Call `setPosition` when your transport updates. The overlay draws synchronously. The optional positive tempo controls the 75 ms anticipation and 140 ms fade within the current measure. Short notes use half their duration for each effect. The default is the score’s initial tempo or 120 BPM. After reflow, create an overlay on the new view and pass the saved address again.
