@@ -10,7 +10,7 @@ Open [Your first notes](https://vexflow.com/vextab/guide/#tutorial) or edit this
 guitar { 0-2-3-2/1 | }
 ```
 
-VexTab reads **grammar v2** by default. Guitar, staff, piano and drum parts use blocks. Each voice can have its own rhythm. Use aliases for repeated markings and named patterns for repeated phrases. [Language reference](https://vexflow.com/vextab/guide/#reference/grammar-v2) · [Interactive guide](https://vexflow.com/vextab/guide/) · [6.2 release notes](https://github.com/0xfe/vextab/releases/tag/6.2.0)
+VexTab reads **grammar v2** by default. Guitar, staff, piano and drum parts use blocks. Each voice can have its own rhythm. Use aliases for repeated markings and named patterns for repeated phrases. [Language reference](https://vexflow.com/vextab/guide/#reference/grammar-v2) · [Guitar notation and TAB](docs/guitar.md) · [Interactive guide](https://vexflow.com/vextab/guide/)
 
 ## Open an existing score
 
@@ -34,8 +34,8 @@ In VexTab 7, load the full VexFlow browser build first, then VexTab. These versi
 <div class="vextab-auto" editor="true">play { tempo 96 }
 meter 4/4
 guitar { :q 0/1 2/1 3/1 2/1 | }</div>
-<script defer src="https://cdn.jsdelivr.net/npm/vexflow@5.11.0/build/cjs/vexflow.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/vextab@7.1.1/dist/runtime/vextab.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/vexflow@5.12.0/build/cjs/vexflow.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/vextab@7.2.0/dist/runtime/vextab.js"></script>
 ```
 
 Install `vextab@7` in a bundled app and import `Div` from `vextab/browser`, or import `vextab/auto` to mount the markup above. npm installs the matching VexFlow dependency.

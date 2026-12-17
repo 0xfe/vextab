@@ -22,8 +22,8 @@ const played = take.perform(parts, bars, 132);</pre></article>
   <article id="auto-module"><h3>vextab/auto and script tags</h3>
     <p>The auto entry mounts each <code>div.vextab-auto</code> on DOM ready. Use the two scripts in the <a href="#quickstart/install">HTML quickstart</a>. The browser script exposes <code>window.vextab</code> and the legacy <code>window.VexTabDiv</code> adapter. In a bundled app import <code>vextab/auto</code> for automatic mounting or <code>vextab/browser</code> for manual mounting.</p>
     <pre data-language="html">&lt;div class="vextab-auto" editor="true"&gt;guitar { 0/1 2/1 3/1 2/1 | }&lt;/div&gt;
-&lt;script defer src="https://cdn.jsdelivr.net/npm/vexflow@5.11.0/build/cjs/vexflow.js"&gt;&lt;/script&gt;
-&lt;script defer src="https://cdn.jsdelivr.net/npm/vextab@7.1.1/dist/runtime/vextab.js"&gt;&lt;/script&gt;</pre></article>
+&lt;script defer src="https://cdn.jsdelivr.net/npm/vexflow@5.12.0/build/cjs/vexflow.js"&gt;&lt;/script&gt;
+&lt;script defer src="https://cdn.jsdelivr.net/npm/vextab@7.2.0/dist/runtime/vextab.js"&gt;&lt;/script&gt;</pre></article>
 </section>
 <section id="parsing">
   <h2>Parsing and the score model</h2>
@@ -59,6 +59,17 @@ catch (error) {
   <article id="render-score"><h3>renderScore(host, score, options?)</h3><p>Pass a host element, a parsed score and optional layout settings. The default renderer produces SVG. <code>width</code> is measured in CSS pixels and must exceed 20. It defaults to the host width, or 640 when the host has no width. Choose <code>part: 'score'</code> for the authored staves, <code>'notation'</code> for the staff or <code>'tab'</code> for the frets. Successful layout replaces the host contents and returns the composition, navigation data, hit regions, diagnostics and a written-time layout map.</p>
     <pre>const score = parseScore(input.value);
 const view = renderScore(preview, score, { width: 640, part: 'tab' });</pre></article>
+  <article id="guitar-engraving"><h3>Guitar lettering and staff groups</h3>
+    <p>Pass <code>guitar</code> to <code>renderScore</code>, <code>renderConductor</code>, <code>renderScorePart</code> or <code>renderEdition</code>. The whole-tone style prints ¼, ½, ¾ and full. The score and playback still use semitones.</p>
+    <pre>const guitar = {
+  bendLabels: 'whole-tone',
+  bendFont: { family: 'Georgia', size: '14px' },
+  techniqueFont: { family: 'Arial', size: '11px', weight: 'normal' },
+  attackLabels: 'primary',
+  brackets: 'outer'
+};
+renderConductor(preview, score, { width: 640, guitar });</pre>
+    <p>With <code>primary</code>, an instruction appears once per part and stays visible in extracted TAB. The default is <code>both</code>. Use <code>outer</code> in a conductor score to omit the individual guitar brackets. The default is <code>grouped</code>. <a href="https://github.com/0xfe/vextab/blob/master/docs/guitar.md">Guitar options and examples</a></p></article>
   <article id="layout-map"><h3>view.layoutMap</h3><p>Use the map returned by <code>renderScore</code> or <code>renderConductor</code> to place a cursor at a written time or seek from a pointer event. A measure starts at offset zero. Offsets count whole notes, including time inside rests. Get a fresh map when the score reflows. <a href="https://github.com/0xfe/vextab/blob/master/docs/layout-map.md">Coordinates, staff selection and return fields</a></p>
     <pre>const map = view.layoutMap;
 const cursor = map.positionAt({ partIndex: 0, measure: 1, offset: '3/4' });
@@ -151,6 +162,9 @@ renderScore(host, score, { width: 500, renderer: 'canvas' });</pre></article>
 const editor = new Div(scoreHost, { playback, player: true });</pre>
     <p><code>player: true</code> enables the sheet controls even for source without a player directive. Use <code>playbackControls</code> on <code>Div</code> or <code>controls</code> on <code>Player</code> to pass <code>false</code>, a toolbar element, or an object with <code>visibility</code> (hover, always or off), <code>size</code> (auto, mini or large), <code>position</code> and <code>inset</code>. Large is the default. Auto-scroll starts on and follows the playing system. Auto selects the large panel for a scrolling score or one at least 80% of the viewport height. Both control sizes default to bottom-center with a 12-pixel inset from the visible sheet. Positions combine top or bottom with left, center or right, such as <code>top-right</code>. Custom instruments implement <code>PlaybackPlugin.open(program, signal)</code> and return a session with <code>playNote(note)</code> and <code>stop()</code>.</p></article>
   <article id="prebend"><h3>Pre-bent attacks</h3><p>Write <code>7/3[prebend +1 release]</code> to pick fret seven with the string already bent up one semitone, then release it during the attack. Omit <code>release</code> to hold the bend. <a href="#features/pre-bends">Hear the release →</a></p></article>
+  <article id="guitar-playback"><h3>Guitar notes and cursor motion</h3>
+    <p>An instrument can read <code>note.guitar</code> in <code>playNote</code> to identify the fret, string and playing technique. A tremolo-arm dip combines with any string bend in the note’s pitch data. <a href="https://github.com/0xfe/vextab/blob/master/docs/playback.md">Playback plugin fields</a></p>
+    <p>Use <code>view.createPlaybackOverlay({ smoothBarlines: true })</code> for a continuous cursor between bars on one system. The written positions and hit regions stay fixed. <a href="https://github.com/0xfe/vextab/blob/master/docs/layout-map.md">Cursor coordinates</a></p></article>
 </section>
 <section id="appearance-api">
   <h2>Score appearance</h2>
