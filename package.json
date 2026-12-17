@@ -1,6 +1,6 @@
 {
     "name": "vextab",
-    "version": "7.1.1",
+    "version": "7.2.0",
     "author": {
         "name": "Mohit Muthanna Cheppudira",
         "email": "mohit@muthanna.com",
@@ -15,7 +15,7 @@
     },
     "license": "LicenseRef-LICENSE",
     "dependencies": {
-        "vexflow": "5.11.0"
+        "vexflow": "5.12.0"
     },
     "devDependencies": {
         "@lahmatiy/jison": "0.4.18-remastered.7",
