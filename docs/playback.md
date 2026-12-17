@@ -100,6 +100,10 @@ const playback: PlaybackPlugin = {
 
 - `program` is a General MIDI program from 0 to 127. `pitch` is a MIDI note number with middle C at 60. Velocity runs from 1 to 127.
 - VexTab dispatches `playNote` at the attack. The instrument schedules the release after `duration` seconds. Optional bend points specify a time in seconds from that attack and a linear pitch offset in semitones.
+- A guitar position adds an optional `note.guitar` object. It supplies `string` (starting at 1), `fret` (0 for open) and the optional harmonic `touch` fret. Both frets are relative to the capo.
+- The destination of a connected attack sets `note.guitar.connection` to `'hammer'`, `'pull'` or `'slide'`. A plugin can choose a transition sample for that string. A written `gliss` supplies a pitch ramp.
+- Vibrato sets `note.guitar.vibrato` to `'normal'` or `'wide'`. Only the strings selected by a palm mute receive `note.guitar.palmMute === true`. Plugins can ignore these fields.
+- A [let-ring span](grammarv2.md#expressive-score-commands) extends each selected string’s `duration` through the last beat of the span. A new strike on the same string in any voice ends the previous note.
 - A session may expose a `currentTime` getter in seconds to use its audio clock for onsets and the cursor. Otherwise VexTab uses the browser's monotonic clock.
 - Honour the abort signal during asynchronous preparation. Stop, redraw, disposal and navigation away from the page invalidate pending playback. An already-open session receives `stop()` on cancellation, error or completion.
 - `player.play()` resolves on completion or Stop and rejects on instrument errors. UI controls also show errors beside the score.

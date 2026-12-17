@@ -2,6 +2,7 @@
 import type { createPerformer, PerformanceBar } from './performer';
 import { measureVisits } from './visits';
 import { decorateAttack } from './decorations';
+import { guitarStrings } from './guitar';
 import VexFlow, { KeyManager } from 'vexflow/core';
 import { midiPitch } from '../score/music';
 import type { SourceRange } from '../score/source';
@@ -232,6 +233,7 @@ export function scorePerformance(score: ParsedScore, tempo: number, mark?: (id: 
   const prior = new Map(score.ties.map(tie => [tie.to + ':' + tie.toHead, tie]));
   const sounding = new Map<string, { note: PlaybackNote; start: number; barNumber:number; writtenEnd:number }>();
   const expressive = !!take && !take.literal;
+  const strings = guitarStrings(score, expressive);
   let hasSilentHeads = false;
   const { tempi, tempoChanges, velocities } = expression(score, tempo, expressive);
   const slurEnds = new Set((score.spans ?? []).filter(s => s.kind === 'slur').map(s => s.to));
@@ -246,6 +248,7 @@ export function scorePerformance(score: ParsedScore, tempo: number, mark?: (id: 
   const windows: { start: number; end: number }[] = [];
   // A repeat jump or a partial playback selection releases any unfinished pedal.
   function liftAll(end: number) {
+    strings.stopAll(end);
     for (const start of held.values()) windows.push({ start, end });
     held.clear();
   }
@@ -356,7 +359,9 @@ export function scorePerformance(score: ParsedScore, tempo: number, mark?: (id: 
             sounding.set(id, { note, start: time, barNumber: number, writtenEnd: time + headDuration });
           }
         }
+        if (head.position) strings.head(attack, i, time, sounding.get(id));
       });
+      strings.releaseAt(attack.id, time + duration);
       inBar.set(attack.id, { time, duration, source: attack.id, notes, mark: mark && (() => mark(attack.id)) });
     }
     for (const [id, first] of inBar) {
@@ -373,6 +378,7 @@ export function scorePerformance(score: ParsedScore, tempo: number, mark?: (id: 
     }
     bar += elapsed(seconds(measure.span, 1));
   }
+  liftAll(bar);
   const sounded = decorations.size ? events.flatMap(event => {
     const word = decorations.get(String(event.source));
     if (!word) return [event];
@@ -383,7 +389,6 @@ export function scorePerformance(score: ParsedScore, tempo: number, mark?: (id: 
   // Zero-velocity principals still own their ties and ornaments, but MIDI Note On 0 is a note-off.
   if (hasSilentHeads) for (const event of sounded) event.notes = event.notes.filter(note => note.velocity !== 0);
   sounded.sort((a,b) => a.time - b.time);
-  liftAll(bar);
   sustainNotes(sounded, windows, expressive);
   return { events: sounded, duration: bar };
 }

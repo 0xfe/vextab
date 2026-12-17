@@ -3,9 +3,23 @@
 /** A linear pitch ramp from the previous point, in seconds and semitones from the attack. */
 export interface PitchPoint { time: number; semitones: number }
 
+/** Physical position and technique of one sounding guitar string. Frets are relative to the capo. */
+export interface PlaybackGuitar {
+  string: number;
+  fret: number;
+  /** Touch point of an artificial octave harmonic. */
+  touch?: number;
+  /** Technique connecting the preceding fret to this destination. */
+  connection?: 'hammer' | 'pull' | 'slide';
+  vibrato?: 'normal' | 'wide';
+  palmMute?: boolean;
+}
+
 /** One sounding head. MIDI pitch 60 is middle C. Durations are in seconds. */
 export interface PlaybackNote {
   program?: number;
+  /** Present for a picked guitar position, including open strings. */
+  guitar?: PlaybackGuitar;
   pitch: number;
   duration: number;
   /** Seconds after the event pulse. The transport consumes this before it calls the instrument. */

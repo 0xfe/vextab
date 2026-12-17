@@ -3,7 +3,7 @@ import { isPerformerName, performerProfiles, type PerformerName, type PerformerP
 import type { Performance, PlaybackEvent, PlaybackNote } from './transport';
 
 export { isPerformerName, performerProfiles, type PerformerName, type PerformerProfile, type SwingSetting };
-export type { Performance, PlaybackEvent, PlaybackNote } from './transport';
+export type { Performance, PlaybackEvent, PlaybackGuitar, PlaybackNote } from './transport';
 
 /** One performed measure, in seconds. Supply each repeat visit and local tempo in order. */
 export interface PerformanceBar {
