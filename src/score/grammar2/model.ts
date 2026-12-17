@@ -14,8 +14,18 @@ export type ExpansionFrame = { range: TextRange } & (
   { pattern: string } | { iteration: number } | { tuplet: string }
 );
 
+/** Phase endpoints are fractions of the attack's duration. The arm moves every sounding string. */
+export interface TremoloArm {
+  semitones: number;
+  dip: [number, number];
+  hold?: [number, number];
+  release?: [number, number];
+}
+
 /** Fingering, technique, velocity and sounding duration (whole notes) belong to an individual head. */
 export type HeadMark = { kind: 'velocity'; value: number; range: TextRange } | { kind: 'sustain'; duration: string; range: TextRange } | { kind: 'tieStart' | 'tieEnd'; name: string; side?: 'above' | 'below'; range: TextRange } | { kind: 'write'; pitch: string; range: TextRange } | { kind: 'sign'; code: string; position: 'above' | 'below'; range: TextRange } | { kind: 'bend'; semitones: number; rise: [number, number]; hold?: [number, number]; release?: [number, number]; range: TextRange } |
+  { kind: 'harmonic'; touch: number; range: TextRange } |
+  { kind: 'vibrato'; wide: boolean; range: TextRange } |
   { kind: 'slideIn' | 'slideOut'; side: 'above' | 'below'; range: TextRange } |
   { kind: 'prebend'; semitones: number; release: boolean; range: TextRange } |
 { kind: 'release'; hold: [number, number]; release: [number, number]; range: TextRange } |
@@ -35,6 +45,7 @@ export interface SpanEndpoint {
   hairpin?: 'crescendo' | 'diminuendo'; side?: 'above' | 'below'; niente?: boolean; range: TextRange;
 }
 export type EventMark = SpanEndpoint |
+  ({ kind: 'whammy'; range: TextRange } & TremoloArm) |
   { kind: 'stem'; value: 'up' | 'down'; range: TextRange } |
   { kind: 'dynamic'; value: Dynamic; range: TextRange } |
   { kind: 'harmony'; root: string; quality: string; bass?: string; range: TextRange } |
@@ -93,7 +104,7 @@ export interface VoiceMeasure {
 export type VoiceSpan = { name?: string } & (
   | { kind: ExpressiveSpan; first: string; last: string; niente?: boolean; side?: 'above' | 'below'; feather?: 'left' | 'right'; strokes?: number; range: TextRange }
   | { kind: 'tuplet'; ratio: string; first: string; last: string; range: TextRange }
-  | { kind: 'palmMute' | 'slur' | 'beam'; side?: 'above' | 'below'; first: string; last: string; strings: number[]; range: TextRange } |
+  | { kind: 'palmMute' | 'letRing' | 'slur' | 'beam'; side?: 'above' | 'below'; first: string; last: string; strings: number[]; range: TextRange } |
   { kind: 'hammer' | 'pull' | 'slide'; from: HeadRef; to: HeadRef; range: TextRange });
 
 /** Measure numbers in written order. Endings identify their inclusive bar ranges. */

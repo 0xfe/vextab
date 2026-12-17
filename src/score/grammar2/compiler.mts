@@ -110,6 +110,9 @@ export function compile(source: string, capacity?: ScoreCapacity): ScoreV2 {
       const length = rational(duration[0] * scale[0], duration[1] * scale[1], fail, node.range, trace);
       const duplicate = duplicateMark(node.marks ?? []);
       if (duplicate) fail('syntax', duplicate.reason, duplicate.range, trace);
+      const whammy = node.marks?.find(mark => mark.kind === 'whammy');
+      if (whammy && (part.kind !== 'guitar' || node.kind !== 'attack' || !node.heads.some(head => 'fret' in head && typeof head.fret === 'number')))
+        fail('instrument', 'A whammy move needs a pitched guitar attack', whammy.range, trace);
       const id = [part.id ?? partIndex + 1, staff.id ?? staff.name, voice.name, events.length + 1].join('.');
       const heads = node.kind === 'attack' ? node.heads.map((head, index) => {
         if ((part.kind === 'drums') !== ('drum' in head) || ('string' in head && part.kind !== 'guitar'))
@@ -128,7 +131,11 @@ export function compile(source: string, capacity?: ScoreCapacity): ScoreV2 {
                 fail('syntax', 'Before-grace would consume the entire sounding head', grace.range, trace);
             }
           }
-          if (['bend', 'prebend', 'slideIn', 'slideOut'].includes(mark.kind) && (!('fret' in head) || typeof head.fret !== 'number'))
+          if (mark.kind === 'harmonic' && (!('fret' in head) || typeof head.fret !== 'number' || head.fret === 0 || mark.touch !== head.fret + 12))
+            fail('instrument', 'Touch an octave harmonic twelve frets above a stopped fret', mark.range, trace);
+          if (mark.kind === 'vibrato' && node.marks.some(m => m.kind === 'vibrato'))
+            fail('syntax', 'Choose vibrato on the whole attack or individual strings', mark.range, trace);
+          if (['bend', 'prebend', 'slideIn', 'slideOut', 'vibrato'].includes(mark.kind) && (!('fret' in head) || typeof head.fret !== 'number'))
             fail('instrument', 'This technique needs a pitched fret', mark.range, trace);
         }
         const hammer = head.marks.find(mark => mark.kind === 'hammer' || mark.kind === 'slide' || mark.kind === 'pull');
@@ -217,13 +224,23 @@ export function compile(source: string, capacity?: ScoreCapacity): ScoreV2 {
             spans.push({ kind: node.kind, first: first.id, last: last.id, niente: node.niente, ...(node.side && { side: node.side }), feather: node.feather, strokes: node.strokes, range: node.range });
             break;
           }
-          case 'palmMute': case 'slur': case 'beam': {
+          case 'palmMute': case 'letRing': case 'slur': case 'beam': {
             const start = events.length;
             walk(node.body, duration, rhythmRange, scale, trace);
             const members = events.slice(start);
-            if (!members.length || (node.kind !== 'palmMute' && members.length < 2))
+            if (!members.length || ((node.kind === 'slur' || node.kind === 'beam') && members.length < 2))
               fail('syntax', 'This span needs more notes', node.range, trace);
             if (node.kind === 'palmMute' && part.kind !== 'guitar') fail('instrument', 'Palm mute needs a guitar', node.range, trace);
+            if (node.kind === 'letRing') {
+              const played = new Set<number>();
+              for (const event of members) for (const head of event.heads)
+                if ('fret' in head && typeof head.fret === 'number') played.add(head.string);
+              const endpoints = [members[0], members[members.length - 1]];
+              if (part.kind !== 'guitar' || endpoints.some(event => !event.heads.some(head => 'fret' in head && typeof head.fret === 'number')))
+                fail('instrument', 'Begin and end letRing on pitched guitar attacks', node.range, trace);
+              if (node.strings?.some(string => !played.has(string)))
+                fail('instrument', 'Each selected string must sound in the letRing span', node.range, trace);
+            }
             if (node.kind === 'beam') validateBeam(events, start, events.length - 1, node.range, trace, fail);
             spans.push({ kind: node.kind, first: members[0].id, last: members[members.length - 1].id, side: node.side, strings: node.strings ?? [], range: node.range });
             break;

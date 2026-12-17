@@ -29,7 +29,8 @@ export interface Head {
   midi?: number;
   drum?: string; // VexFlow kit identity. The written key supplies staff placement only.
   sounding: string | null; // A dead strike has a display position and no pitch.
-  position?: { str: number; fret: number | 'X' };
+  /** A touch fret identifies an artificial octave harmonic. Both frets are relative to the capo. */
+  position?: { str: number; fret: number | 'X'; touch?: number };
   accidental?: string;
   cautionary?: boolean;
   connection?: 'hammer' | 'pull' | 'slide';
@@ -69,7 +70,9 @@ export interface Attack {
   slash: boolean;
   restLine?: number;
   labels?: { text: string; position?: 'above' | 'below'; family?: string; size?: number; style?: 'normal' | 'bold' | 'italic'; ink?: string; range: SourceRange }[];
-  gestures?: ({ kind: 'stroke' | 'brush' | 'roll' | 'rasgueado'; direction: 'up' | 'down' } | { kind: 'tap' | 'vibrato'; wide: boolean })[];
+  /** A head index scopes vibrato to one chord member in written order. */
+  gestures?: ({ kind: 'stroke' | 'brush' | 'roll' | 'rasgueado'; direction: 'up' | 'down' } | { kind: 'tap' | 'vibrato'; wide: boolean; head?: number })[];
+  whammy?: import('./grammar2/model').TremoloArm;
   color?: string; // Foreground override for this attack in both projections.
   silent?: SourceRange;
   bend?: { spec: TimedStringBend; range: SourceRange };
@@ -167,13 +170,14 @@ export interface Tie {
   range: SourceRange;
 }
 
-/** Endings cover whole bars. A palm mute follows the selected physical strings in one voice. */
+/** Endings cover whole bars. String techniques follow one voice, with all strings the default for let ring. */
 export type ScoreSpan = { id: string; from: string; to: string; range: SourceRange } & (
   { kind: 'glissando'; fromHead: number; toHead: number } |
   { kind: 'lyric' | 'hyphen'; lane: string } |
   { kind: 'crescendo' | 'diminuendo' | 'continuousBeam' | 'tremolo'; niente?: boolean; side?: 'above' | 'below'; strokes?: number } |
   { kind: 'volta'; label: string; firstBar: number; lastBar: number } |
-  { kind: 'palmMute'; strings: number[] } | { kind: 'slur'; side?: 'above' | 'below' } | { kind: 'pedal'; onset?: boolean } | { kind: 'hammer' | 'pull' | 'slide'; fromHead: number; toHead: number }
+  { kind: 'palmMute'; strings: number[] } | { kind: 'letRing'; strings?: number[] } |
+  { kind: 'slur'; side?: 'above' | 'below' } | { kind: 'pedal'; onset?: boolean } | { kind: 'hammer' | 'pull' | 'slide'; fromHead: number; toHead: number }
 );
 
 export interface ParsedScore {

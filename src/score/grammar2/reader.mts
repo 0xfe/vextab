@@ -20,7 +20,7 @@ export type Node = TimedNode | { kind: import('./model.js').ExpressiveSpan; body
   { kind: 'times'; count: number; body: Node[] } | { kind: 'tuplet'; scale: Fraction; body: Node[] } |
   { kind: 'volta'; count?: number; body: Node[]; endings: Node[][] } | { kind: '|'; closing?: string } |
   { kind: 'textBoundary'; boundary: Omit<TextBoundary, 'bar'> } | { kind: 'break' | 'repeatStart' } | { kind: 'mark'; text: string } |
-  { kind: 'fragment' | 'slur' | 'beam' | 'palmMute' | 'transpose' | 'octave'; body: Node[]; side?: 'above' | 'below'; strings?: number[]; semitones?: number }
+  { kind: 'fragment' | 'slur' | 'beam' | 'palmMute' | 'letRing' | 'transpose' | 'octave'; body: Node[]; side?: 'above' | 'below'; strings?: number[]; semitones?: number }
 );
 export interface VoiceSyntax { settings?: import('./model.js').VoiceSettings; name: string; range: TextRange; body: Node[] }
 export interface StaffSyntax extends Omit<InstrumentIdentity, 'name'> { staffChanges?: PartSettings['staffChanges']; displayName?: string; name: StaffName; range: TextRange; voices: VoiceSyntax[] }
@@ -94,7 +94,7 @@ const notePattern = /^[A-G](?:bb|##|b|#|n)?[0-9]$/;
 const positionPattern = /^(x|0|[1-9]\d?)\/([1-8])$/;
 const builtInMarks = new Set([
   'velocity', 'sustain', 'hammer', 'tie', 'pull', 'slide', 'courtesy', 'slash', 'accent', 'frame', 'diagram', 'line', 'ink', 'label',
-  'tap', 'vibrato', 'brush', 'roll', 'stroke', 'rasgueado', 'symbol', 'write', 'staccato', 'fermata',
+  'tap', 'vibrato', 'whammy', 'harmonic', 'brush', 'roll', 'stroke', 'rasgueado', 'symbol', 'write', 'staccato', 'fermata',
   'stem', 'dynamic', 'harmony', 'onStaff', 'sharedStem', 'pedal', 'ossia', 'grace', 'ornament', 'verse', 'gliss', 'release', 'articulation', 'lyric', 'bend', 'prebend', 'finger',
 ]);
 const standardDrums = ['kick', 'snare', 'hat'];
@@ -177,7 +177,7 @@ export function readScore(source: string, fail: Fail, budgets: Budgets = limits)
   }
 
   function isEventMark(mark: HeadMark | EventMark): mark is EventMark {
-    return ['spanEndpoint','stem','dynamic','harmony','onStaff','sharedStem','pedal','ossia','grace','ornament','slash', 'line', 'accent', 'symbol', 'lyric', 'frame', 'diagram', 'ink', 'label', 'tap', 'vibrato', 'stroke', 'brush', 'roll', 'rasgueado'].includes(mark.kind);
+    return ['spanEndpoint','stem','dynamic','harmony','onStaff','sharedStem','pedal','ossia','grace','ornament','slash', 'line', 'accent', 'symbol', 'lyric', 'frame', 'diagram', 'ink', 'label', 'tap', 'vibrato', 'whammy', 'stroke', 'brush', 'roll', 'rasgueado'].includes(mark.kind);
   }
 
   /** JSON quoting handles embedded punctuation and escaped quotes in musical text. */
@@ -502,7 +502,12 @@ export function readScore(source: string, fail: Fail, budgets: Budgets = limits)
       if (!/^(?:[1-9]|1[0-6])$/.test(head.text)) error('Expected the previous chord head number, 1 through 16', head);
       return { kind: 'gliss', fromHead: Number(head.text) - 1, range: range() };
     }
-    if (mark.text === 'release' || mark.text === 'bend') {
+    if (mark.text === 'harmonic') {
+      const touch = take();
+      if (!/^[1-9]\d{0,2}$/.test(touch.text)) error('Expected the touch fret for an octave harmonic', touch);
+      return { kind: 'harmonic', touch: Number(touch.text), range: range() };
+    }
+    if (mark.text === 'release' || mark.text === 'bend' || mark.text === 'whammy') {
       function phase(name: string): [number, number] {
         const token = take();
         const match = /^(\w+)=(\d{1,4})(?:\/(\d{1,4}))?$/.exec(token.text);
@@ -517,6 +522,16 @@ export function readScore(source: string, fail: Fail, budgets: Budgets = limits)
         return { kind: 'release', hold, release, range: range() };
       }
       const amount = take();
+      if (mark.text === 'whammy') {
+        if (!/^[+-](?:[1-9]\d?(?:\.5)?|0\.5)$/.test(amount.text)) error('Expected a signed nonzero change in semitones', amount);
+        const dip: [number, number] = peek().startsWith('dip=') ? phase('dip') : [1, 1];
+        const hold = peek().startsWith('hold=') ? phase('hold') : undefined;
+        const release = peek().startsWith('release=') ? phase('release') : undefined;
+        const end = hold ?? dip;
+        if ((hold && hold[0] * dip[1] <= dip[0] * hold[1]) || (release && release[0] * end[1] <= end[0] * release[1]))
+          error('Whammy phases must follow musical time', mark);
+        return { kind: 'whammy', semitones: Number(amount.text), dip, hold, release, range: range() };
+      }
       if (!/^\+(?:[1-9]\d?(?:\.5)?|0\.5)$/.test(amount.text)) error('Expected a positive bend in semitones', amount);
       const rise = phase('rise');
       const hold = peek().startsWith('hold=') ? phase('hold') : undefined;
@@ -607,6 +622,7 @@ export function readScore(source: string, fail: Fail, budgets: Budgets = limits)
         if (heads.length === limits.heads) error('Too many heads in a chord');
         const item = head();
         for (const mark of marks()) {
+          if (mark.kind === 'vibrato') { item.marks.push({ ...mark, kind: 'vibrato' }); continue; }
           if (mark.kind === 'accent') { item.marks.push({ kind: 'sign', code: 'a>', position: 'above', range: mark.range }); continue; }
           if (isEventMark(mark)) return error('Place the attack mark after the closing parenthesis', first);
           item.marks.push(mark);
@@ -688,16 +704,20 @@ export function readScore(source: string, fail: Fail, budgets: Budgets = limits)
         take();
         const side = token.text === 'slur' && (peek() === 'above' || peek() === 'below') ? take().text as 'above' | 'below' : undefined;
         node = { kind: token.text, side, body: block(sequence), range: token.range };
-      } else if (token.text === 'palmMute') {
-        take(); expect('strings'); expect('(');
+      } else if (token.text === 'palmMute' || token.text === 'letRing') {
+        take();
         const strings: number[] = [];
-        while (peek() !== ')') {
-          const value = take();
-          if (!/^[1-8]$/.test(value.text) || strings.includes(Number(value.text))) error('Expected distinct string numbers', value);
-          strings.push(Number(value.text));
+        if (token.text === 'palmMute' || peek() === 'strings') {
+          expect('strings'); expect('(');
+          while (peek() !== ')') {
+            const value = take();
+            if (!/^[1-8]$/.test(value.text) || strings.includes(Number(value.text))) error('Expected distinct string numbers', value);
+            strings.push(Number(value.text));
+          }
+          if (!strings.length) error('Expected a string number');
+          take();
         }
-        if (!strings.length) error('Expected a string number');
-        take(); node = { kind: 'palmMute', strings, body: block(sequence), range: token.range };
+        node = { kind: token.text, strings, body: block(sequence), range: token.range };
       } else if (token.text === 'transpose' || token.text === 'octave') {
         take(); const value = take();
         const semitones = Number(value.text) * (token.text === 'octave' ? 12 : 1);

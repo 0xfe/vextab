@@ -438,6 +438,12 @@ Read `result.diagnostics` for source ranges and `result.publication.pages` for s
 | `tuplet 3:2 { :q C5 tuplet 3:2 { :8 D5 E5 F5 } :q G5 }` | Multiply each nested ratio on the voice clock. The example occupies one half note. |
 | `tremolo 2 { :h C5 E5 }` | Alternate two equal whole, half or quarter notes in one bar. Their combined time is the value of one written endpoint. Supply one to four strokes. Use explicit beams for any separate beamed group in the same voice and bar. |
 | `5/1[bend +2 rise=1/2] 5/1[tie, release hold=1/4 release=3/4]` | Bend the first attack and release during the tied note on that string. Fractions on the continuation are relative to its own duration. |
+| `:q 7/1 7/1[tie, bend +2 rise=1/2]` | Pick once, hold for one beat, then bend up two semitones over the first half of the next beat. |
+| `5/1[whammy -3]` | Lower all sounding strings on this guitar by three semitones over the note. A positive sign raises the pitch. Half-semitone steps are allowed. |
+| `(5/1 7/2)[whammy -3 dip=1/2 hold=3/4 release=1]` | Reach the target halfway through the chord, hold until three quarters, then return. Write these optional endpoints in increasing order as fractions of the marked attack. |
+| `(7/2[harmonic 19] 0/1)` | Stop string 2 at fret 7 and touch it twelve frets higher for an artificial octave harmonic. Both frets are relative to the capo. The open first string sounds normally. |
+| `letRing { :q 0/5 2/4 2/3 0/2 }` | Sustain each string through the final attack or until that string is struck again. Use `letRing strings(5 4) { … }` to select only the bass strings in this voice. |
+| `(3/6 2/4[vibrato wide])` | Apply wide vibrato to string 4. Use `[vibrato]` for ordinary vibrato or place either mark after the closing parenthesis for the whole chord. |
 | `(5/2 5/1) (7/2 8/1[gliss 2])` | Slide from head 2 of the preceding attack to the marked destination head. Head numbers start at one in authored chord order. |
 | `0/1[grace before ((0/1 1/2) 2/3)]` | Engrave an opening grace chord on strings one and two, followed by fret two on string three. Use only fret/string positions within this group. Capo and transposition apply to both notation and playback. The tab part retains the chosen strings. |
 | `0/1[grace before (0/1[finger i above] 0/1[finger a above])]` | Place each finger on its own grace note. The same syntax marks an individual pitch inside a grace chord. |

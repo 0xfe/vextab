@@ -109,10 +109,17 @@ export function projectScoreV2(score: ScoreV2, index = 0): ParsedScore {
       result = { written, sounding: written, range };
     } else {
       if (head.string > state.strings) throw new ScoreError('measure', 'String outside the tuning', range);
-      const position = { str: head.string, fret: head.fret === 'x' ? 'X' as const : head.fret + (interval?.semitones ?? 0) };
+      const position: Head['position'] = { str: head.string, fret: head.fret === 'x' ? 'X' : head.fret + (interval?.semitones ?? 0) };
       if (typeof position.fret === 'number' && position.fret < 0) throw new ScoreError('measure', 'Transposition puts fret outside the original string', range);
+      const harmonic = head.marks.find(mark => mark.kind === 'harmonic');
+      if (harmonic) {
+        if (typeof position.fret !== 'number' || !position.fret || typeof head.fret !== 'number' || !head.fret || harmonic.touch !== head.fret + 12)
+          throw new ScoreError('measure', 'Touch an octave harmonic twelve frets above a stopped fret', locate(harmonic.range));
+        position.touch = position.fret + 12;
+      }
       const bend = head.marks.find(m => m.kind === 'prebend');
-      const fret = (bend?.semitones ?? 0) + (typeof position.fret === 'number' ? position.fret : 0) + capo;
+      // The touched octave supplies the sounding pitch. TAB still needs the physical stopped fret.
+      const fret = (bend?.semitones ?? 0) + (position.touch ?? (typeof position.fret === 'number' ? position.fret : 0)) + capo;
       const displayKey = interval?.target ?? writtenKey;
       if (!fretKeys.has(displayKey)) fretKeys.set(displayKey, new KeyManager(displayKey));
       const [name, octave] = spellFret(tuning, fretKeys.get(displayKey), music, String(fret), head.string);
@@ -199,6 +206,8 @@ export function projectScoreV2(score: ScoreV2, index = 0): ParsedScore {
     if (event.rhythmRange) result.rhythmRange = locate(event.rhythmRange);
     if (event.kind === 'skip') result.silent = result.range;
     event.heads.forEach((h, i) => {
+      for (const mark of h.marks) if (mark.kind === 'vibrato')
+        (result.gestures ??= []).push({ kind: 'vibrato', wide: mark.wide, head: i });
       for (const mark of h.marks) if (mark.kind === 'bend' && 'string' in h) {
         const range = locate(mark.range), positions = heads.map(head => head.position);
         if (heads[i].bend || heads[i].prebend || positions.some(p => !p || typeof p.fret !== 'number'))
@@ -211,6 +220,10 @@ export function projectScoreV2(score: ScoreV2, index = 0): ParsedScore {
       }
     });
     for (const mark of event.marks) {
+      if (mark.kind === 'whammy') {
+        const { semitones, dip, hold, release } = mark;
+        result.whammy = { semitones, dip, ...(hold && { hold }), ...(release && { release }) };
+      }
       if (mark.kind === 'slash') {
         if (!heads.length) throw new ScoreError('measure', 'A slash needs a written head', locate(mark.range));
         result.slash = true;
@@ -539,6 +552,9 @@ export function projectScoreV2(score: ScoreV2, index = 0): ParsedScore {
             }
           }
         }
+      } else if (mark.kind === 'letRing') {
+        projected.spans.push({ kind: 'letRing', from: mark.first, to: mark.last, range, id: 'letRing-' + mark.first,
+          ...(mark.strings.length && { strings: mark.strings }) });
       } else if (mark.kind === 'slur' || mark.kind === 'palmMute') {
         if (mark.kind === 'palmMute' && mark.strings.some(n => n > state.strings))
           throw new ScoreError('measure', 'Mute outside the instrument tuning', range);
