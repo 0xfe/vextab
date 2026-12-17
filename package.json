@@ -29,7 +29,7 @@
         "esbuild-loader": "4.5.0",
         "opentype.js": "2.0.0",
         "oxlint": "1.97.0",
-        "playwright-core": "1.65.2",
+        "playwright-core": "1.66.0",
         "prismjs": "1.30.0",
         "qunit": "3.0.0",
         "saxes": "6.0.0",
