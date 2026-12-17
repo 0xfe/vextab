@@ -7,11 +7,22 @@
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  const link = (url, label) => {
-    const e = make('a', label);
-    e.href = url;
-    return e;
-  };
+  // A hosted report adds a content hash between assets/ and the local PNG name.
+  function imagePath(path) {
+    const match = /^(?:\.\/)?assets\/(?:([a-f0-9]{16})\/)?([\w-]+\.png)$/.exec(path);
+    if (!match) throw new Error('Invalid report image.');
+    const directory = match[1] ? encodeURIComponent(match[1]) + '/' : '';
+    return './assets/' + directory + encodeURIComponent(match[2]);
+  }
+  // The report links to source files and commits in this repository.
+  function evidence(source, label) {
+    const url = new URL(source);
+    if (url.origin !== 'https://github.com' || !url.pathname.startsWith('/0xfe/vextab/'))
+      throw new Error('Invalid evidence link.');
+    const a = make('a', label);
+    a.href = 'https://github.com' + url.pathname + url.search + url.hash;
+    return a;
+  }
   const query = (v) => v.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const matches = (words, value) => words.every((w) => value.toLowerCase().includes(w));
   const figures = new Map(data.figures.map((f) => [f.id, f]));
@@ -32,8 +43,9 @@
       if (!path) continue;
       const frame = make('figure'),
         image = make('img'),
-        full = link(path, '');
-      image.src = path;
+        full = make('a');
+      image.src = imagePath(path);
+      full.href = imagePath(path);
       image.alt = label + ' — ' + figure.name;
       full.target = '_blank';
       full.rel = 'noopener';
@@ -41,7 +53,7 @@
       frame.append(make('figcaption', label), full);
       $('plates').append(frame);
     }
-    $('plate-source').replaceChildren(...(figure.source ? [link(figure.source, 'Evidence and source')] : []));
+    $('plate-source').replaceChildren(...(figure.source ? [evidence(figure.source, 'Evidence and source')] : []));
     if (!dialog.open) dialog.showModal();
   }
   function sync() {
@@ -121,11 +133,12 @@
     'figures',
     'more',
     (f) => {
-      const a = link('#plate-' + f.id, '');
+      const a = make('a');
+      a.href = '#plate-' + encodeURIComponent(f.id);
       a.className = 'tile';
       a.dataset.plate = f.id;
       const img = make('img');
-      img.src = f.right;
+      img.src = imagePath(f.right);
       img.alt = '';
       img.loading = 'lazy';
       const info = make('div');
@@ -172,7 +185,7 @@
       row.append(
         make('p', c.body || (c.merge ? 'This merge includes ' : 'This commit touches ') + c.paths.length + ' paths.')
       );
-      row.append(link(data.repo + '/commit/' + c.hash, 'View commit and diff'));
+      row.append(evidence('https://github.com/0xfe/vextab/commit/' + c.hash, 'View commit and diff'));
       const paths = make('div');
       paths.className = 'paths';
       // Use the commit diff for deleted and renamed paths too.

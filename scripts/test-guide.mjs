@@ -352,12 +352,12 @@ export async function testGuide(page, dist) {
     const markup = await readFile(await file.path(), 'utf8');
     assert.match(markup, /<path/);
     assert.match(markup, /<metadata/);
-    assert.doesNotMatch(markup, /<text[ >]|<script[ >]|<link[ >]/);
-    const offline = await page.context().newPage();
+    // Inspect the parsed export without allowing any embedded script to run.
+    const offline = await page.context().browser().newPage({ javaScriptEnabled: false });
     try {
       await offline.route(/^https?:/, request => request.abort());
       await offline.goto('data:' + (ext === 'svg' ? 'image/svg+xml' : 'text/html') + ';charset=utf-8,' + encodeURIComponent(markup));
-      assert.equal(await offline.locator('parsererror').count(), 0);
+      assert.equal(await offline.locator('parsererror, text, script, link').count(), 0);
       const firstPage = JSON.parse(await offline.locator('svg metadata').first().textContent());
       assert.deepEqual(firstPage.events, exportMetadata.events);
     } finally { await offline.close(); }

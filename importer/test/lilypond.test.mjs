@@ -108,3 +108,13 @@ test('extended writer preserves timed signatures, tempo, instrument sound and th
   assert.match(doc.text, /:q F4 Fn4 \|\s+:h Fn4/);
   assert.equal(read(source).status, 'failed');
 });
+
+test('large comment blocks and numeric tokens retain their boundaries', () => {
+  const blocks = '%{{'.repeat(32768);
+  const music = "{ \\time 4/4 c'1 }";
+  assert.equal(exact(blocks + '%}\n' + music).text, exact(music).text);
+  const incomplete = read(blocks);
+  assert.equal(incomplete.status, 'failed');
+  assert.match(incomplete.diagnostics[0].message, /Unterminated block comment/);
+  assert.equal(read("{ c'" + '0'.repeat(65536) + ' }').status, 'failed');
+});

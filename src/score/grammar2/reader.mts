@@ -35,11 +35,25 @@ function tokenize(source: string, fail: Fail, budgets: Budgets): Token[] {
     tokens.push({ text, range });
   }
   const commentTail = /[^\r\n]*/y;
-  const words = /\/\/[^\r\n]*|"(?:\\.|[^"\\\r\n])*"|"|[{}()[\],|]|(?:\/(?!\/)|[^/"\s{}()[\],|])+/gu;
+  const words = /\/\/[^\r\n]*|"|[{}()[\],|]|(?:\/(?!\/)|[^/"\s{}()[\],|])+/gu;
   let match: RegExpExecArray | null;
   while ((match = words.exec(source))) {
     if (match[0].startsWith('//')) continue;
     const word = match[0];
+    // Consume a quoted token once, even if every following quote is escaped.
+    // JSON.parse in literal() validates the escapes after we find the boundary.
+    if (word === '"') {
+      let end = words.lastIndex;
+      while (end < source.length && source[end] !== '"') {
+        if (source[end] === '\\') end++;
+        if (source[end] === '\r' || source[end] === '\n') break;
+        end++;
+      }
+      if (source[end] !== '"') fail('syntax', 'Invalid quoted text', [match.index, match.index + 1]);
+      words.lastIndex = end + 1;
+      emit(source.slice(match.index, words.lastIndex), [match.index, words.lastIndex]);
+      continue;
+    }
     // Keep the complete ink argument, including invalid colours, for its usual diagnostic.
     if (word.startsWith('#') && tokens[tokens.length - 1]?.text !== 'ink') {
       commentTail.lastIndex = match.index;

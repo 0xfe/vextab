@@ -18,15 +18,21 @@ interface Movement extends Expression { print: boolean; midi: boolean; midiSetti
 
 /** Tokenize once per virtual file. Strings and comments protect their internal delimiters. */
 function tokenize(source: string, input: Input): Token[] {
-  const words = /\s+|%\{[\s\S]*?%\}|%(?!\{)[^\r\n]*|"(?:\\.|[^"\\])*"|\\\\|\\[A-Za-z][A-Za-z-]*|\\.|<<|>>|-\.|->|--|__|[\p{L}\p{M}]+[',]*|\d+\/\d+|\d+|./guy;
+  const words = /\s+|%\{|%[^\r\n]*|"(?:\\.|[^"\\])*"|\\\\|\\[A-Za-z][A-Za-z-]*|\\.|<<|>>|-\.|->|--|__|[\p{L}\p{M}]+[',]*|\d+(?:\/\d+)?|./guy;
   const groups: Token[][] = [[]], openings: Token[] = [];
   const close: Record<string, string> = { '{': '}', '<<': '>>', '<': '>' };
   let count = 0;
-  for (const match of source.matchAll(words)) {
+  let match: RegExpExecArray | null;
+  while ((match = words.exec(source))) {
     const value = match[0], range: TextRange = [match.index, match.index + value.length];
     if (/^\s/u.test(value)) continue;
     if (value.startsWith('%')) {
-      if (value === '%' && source.startsWith('%{', match.index)) input.fail('syntax', 'Unterminated block comment.', range);
+      // Jump past a whole block in one pass, including any nested opening markers.
+      if (value === '%{') {
+        const end = source.indexOf('%}', words.lastIndex);
+        if (end < 0) input.fail('syntax', 'Unterminated block comment.', [match.index, match.index + 1]);
+        words.lastIndex = end + 2;
+      }
       continue;
     }
     if (value === '"') input.fail('syntax', 'Unterminated quoted text.', range);

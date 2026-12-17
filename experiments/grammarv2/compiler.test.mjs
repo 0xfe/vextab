@@ -236,3 +236,13 @@ test('meter changes belong to a bar boundary, even inside a pattern or a later v
   ]) assert.throws(() => compile(bad), e => bad.slice(...e.range) === text);
   assert.equal(compile('pickup 1/1 staff { meter 6/4 :w C4 | }').pickup, '1/1');
 });
+
+test('quoted names keep escaped delimiters and malformed runs stop at the opening quote', () => {
+  const name = 'Guitar "A" // } # \\ 🎸';
+  assert.equal(compile('staff { name ' + JSON.stringify(name) + ' :w C4 | }').parts[0].name, name);
+  const prefix = 'staff { name ';
+  for (const tail of ['\\"'.repeat(24000), 'dangling\\', 'end\n"']) {
+    assert.throws(() => compile(prefix + '"' + tail), error =>
+      error.code === 'syntax' && error.range[0] === prefix.length && error.range[1] === prefix.length + 1);
+  }
+});
