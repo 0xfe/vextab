@@ -1,30 +1,9 @@
 // Build the browser library, its legacy entry point, and the interactive test pages.
 const path = require('node:path');
 const webpack = require('webpack');
-const HtmlWebpackPlugin = require('html-webpack-plugin');
+const buildPages = require('./scripts/build-pages.cjs');
 const CopyPlugin = require('copy-webpack-plugin');
-const { version, dependencies } = require('./package.json');
-
-// The hosted site shares pinned CDN scripts. Checkout pages load the installed engine offline.
-class GuideDependencies {
-  constructor(hosted) { this.hosted = hosted; }
-  apply(compiler) {
-    compiler.hooks.compilation.tap('GuideDependencies', compilation => {
-      HtmlWebpackPlugin.getHooks(compilation).alterAssetTagGroups.tap('GuideDependencies', tags => {
-        if (tags.outputName.endsWith('gallery/index.html')) return tags;
-        const local = path.posix.relative(path.posix.dirname(tags.outputName), 'vexflow.js');
-        const scripts = this.hosted ? [
-          'https://cdn.jsdelivr.net/npm/vexflow@' + dependencies.vexflow + '/build/cjs/vexflow.js',
-          'https://cdn.jsdelivr.net/npm/vextab@' + version + '/dist/runtime/vextab.js',
-        ] : [local];
-        tags.headTags.unshift(...scripts.map(src => ({
-          tagName: 'script', voidTag: false, attributes: { src, defer: true },
-        })));
-        return tags;
-      });
-    });
-  }
-}
+const { version } = require('./package.json');
 
 // Preserve the synchronous config API used by engineering reports for ordinary host builds.
 module.exports = (env = {}) => {
@@ -38,7 +17,6 @@ function configuration(env, gallery) {
   const tag = env.TAG_NAME || 'dev';
   const guidePrefix = guideSite ? '' : 'guide/';
   const guideEntries = { guide: './guide/app.ts', div: './src/auto.ts', main: './src/main.ts', studies: './guide/studies.ts' };
-  const guidePages = { index: 'guide', triplets: 'div', 'shared-score': 'main', studies: 'studies' };
   // Repository examples load ../dist or /dist when served from a checkout. Their
   // packaged copies sit one level below the bundles and use the current build tag.
   function examplePage(content) {
@@ -77,22 +55,9 @@ function configuration(env, gallery) {
     },
     devtool: !guideSite && tag === 'prod' ? 'hidden-source-map' : false,
     plugins: [
-      new GuideDependencies(guideSite),
+      buildPages(guideSite, gallery),
       new webpack.ProvidePlugin({ $: 'zepto-webpack' }),
       new webpack.DefinePlugin({ __VERSION: JSON.stringify(version), __IMPORT_CDN: JSON.stringify(guideSite ? 'https://cdn.jsdelivr.net/npm/vextab@' + version + '/dist/runtime/import/' : '') }),
-      ...Object.entries(guidePages).map(([name, entry]) => new HtmlWebpackPlugin({
-        importingAssets: Boolean(gallery), template: './guide/' + name + '.html', filename: guidePrefix + name + '.html', chunks: ['triplets', 'shared-score'].includes(name) ? [entry, 'example-audio', 'guide-syntax'] : [entry],
-      })),
-      ...(gallery ? gallery.pages.map(name => new HtmlWebpackPlugin({
-        templateContent: require('node:fs').readFileSync(path.join(gallery.out, name + '.html'), 'utf8'),
-        filename: guidePrefix + 'gallery/' + name + '.html', chunks: name === 'index' ? [] : ['main'],
-        inject: 'head', minify: false,
-      })) : []),
-      ...(!guideSite ? [
-        new HtmlWebpackPlugin({ template: './tests/tests.html', filename: 'tests.html', chunks: ['tests'] }),
-        new HtmlWebpackPlugin({ template: './tests/playground.html', filename: 'playground.html', chunks: ['playground'] }),
-        new HtmlWebpackPlugin({ template: './static/div.html', filename: 'static/div.html', chunks: ['div', 'example-audio'] }),
-      ] : []),
       new CopyPlugin({ patterns: [
         ...(gallery ? [
           { from: gallery.out, to: guidePrefix + 'gallery', globOptions: { ignore: ['**/*.html'] } },
@@ -133,11 +98,7 @@ function configuration(env, gallery) {
       { test: /\.vextab$/, type: 'asset/source' },
       { test: /\.m?ts$/, loader: 'esbuild-loader', options: { loader: 'ts', target: 'es2019' } },
       { test: /\.jison$/, loader: path.resolve(__dirname, 'scripts/jison-loader.cjs') },
-      // One stylesheet serves the guide and its three standalone lessons.
-      { test: /\.css$/, oneOf: [
-        { include: path.resolve(__dirname, 'guide/style.css'), type: 'asset/resource', generator: { filename: 'assets/guide.[contenthash:16].css' } },
-        { use: ['style-loader', 'css-loader'] },
-      ] },
+      { test: /\.css$/, use: ['style-loader', 'css-loader'] },
     ] },
     // Poll source files on platforms with low native file-watcher limits.
     watchOptions: { poll: 1000, ignored: /node_modules/ },

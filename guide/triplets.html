@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Triplets in tab and notation · VexTab guide</title>
-  <link rel="stylesheet" href="<%= require('./style.css') %>">
+  <link rel="stylesheet" href="{{guideStyle}}">
 </head>
 <body class="standalone triplets">
   <main id="triplets">
@@ -13,7 +13,7 @@
     <p>Count two beats. On beat one, play frets one, two and three evenly. On beat two, play fret four. The <code>:8</code> gives the first three notes eighth-note heads and the <code>tuplet 3:2</code> fits them into one beat.</p>
     <div class="controls"><label><input id="notation" type="checkbox" checked> Show standard notation</label>
     <button id="reset" type="button">Reset example</button></div>
-    <div id="score" width="540" editor="true" editor-height="110"><pre><%- require('./scores/triplets.vextab').trimEnd() %></pre></div>
+    <div id="score" width="540" editor="true" editor-height="110"><pre>{{score:triplets}}</pre></div>
     <p>Clear <strong>Show standard notation</strong> and find the 3 over the opening frets. Remove the tuplet wrapper while keeping its three eighth notes. The bar now exceeds 2/4 by half a beat. Choose <strong>Reset example</strong> to restore the triplet.</p>
     <p><a href="shared-score.html">Next lesson · Follow a tied chord</a></p>
   </main>

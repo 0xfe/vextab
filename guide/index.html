@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="en" data-importing-assets="<%= htmlWebpackPlugin.options.importingAssets === true %>">
+<html lang="en" data-importing-assets="{{importingAssets}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="<%= require('./style.css') %>">
+  <link rel="stylesheet" href="{{guideStyle}}">
   <script>
     // Downloaded guides can open directly from disk without a network connection.
     if (location.protocol === 'file:') {
       document.fonts.add(new FontFace('Tangerine',
-        'url("<%= htmlWebpackPlugin.files.publicPath %>fonts/tangerine/Tangerine-Bold.ttf")',
+        'url("{{fonts}}/tangerine/Tangerine-Bold.ttf")',
         { weight: '700', display: 'swap' }));
     } else {
       const font = document.createElement('link');
