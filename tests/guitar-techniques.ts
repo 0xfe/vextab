@@ -60,6 +60,9 @@ QUnit.module('Guitar technique resolution', () => {
     const [single] = resolvePart(parseScore('guitar { letRing { :w 0/5 } | }')).spans;
     assert.equal(single.from, single.to);
     assert.notOk('strings' in single);
+    const nested = resolvePart(parseScore('guitar { letRing strings(5) { letRing strings(4) { :q (0/5 2/4) 2/3 } 3/2 0/1 } | }'));
+    assert.notEqual(nested.spans[0].id, nested.spans[1].id);
+    assert.deepEqual(scorePerformance(nested, 120).events[0].notes.map(note => note.duration), [2, 1]);
   });
 
   QUnit.test('diagnose unsupported touch points, conflicting marks and unplayable spans', assert => {
@@ -72,5 +75,7 @@ QUnit.module('Guitar technique resolution', () => {
     assert.throws(() => parseScore('staff { letRing { :w B4 } | }'), /guitar/);
     assert.throws(() => parseScore('staff { :w B4[whammy -3] | }'), /guitar/);
     assert.throws(() => firstAttack('guitar { transpose -7 { :w 7/2[harmonic 19] | } }'), /stopped fret/);
+    assert.throws(() => firstAttack('guitar { :h 5/1[bend +1 rise=1/2] 5/1[tie,release hold=1/4 release=3/4,bend +2 rise=1] | }'),
+      /one contour/, 'a tied release and a new bend cannot own the same string contour');
   });
 });

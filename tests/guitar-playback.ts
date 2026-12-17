@@ -58,6 +58,10 @@ QUnit.module('Guitar playback', () => {
     assert.deepEqual(prior[0].notes[0].bend, [{ time: .5, semitones: 0 }, { time: .75, semitones: -3 }, { time: 1, semitones: 0 }]);
     assert.deepEqual(prior[1].notes[0].bend, [{ time: .25, semitones: -3 }, { time: .5, semitones: 0 }]);
     assert.notOk(prior[2].notes[0].bend);
+    const held = events('guitar { letRing { :q 0/5 2/4[whammy -3] 2/3 0/2 } | }');
+    assert.deepEqual(held[0].notes[0].bend, [{ time: .5, semitones: 0 }, { time: 1, semitones: -3 }]);
+    assert.equal(held[0].notes[0].duration, 2, 'the offset is held without a release');
+    assert.notOk(held[2].notes[0].bend, 'the next pick starts at its own fret');
     const during = events('guitar { voice one { :q rest 2/2 3/3 rest | } voice two { :w 7/4[whammy -3 dip=1/2 release=1] | } }');
     const [, second, third] = during.flatMap(e => e.notes);
     assert.deepEqual(second.bend, [{ time: 0, semitones: -1.5 }, { time: .5, semitones: -3 }]);

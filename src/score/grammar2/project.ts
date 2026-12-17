@@ -210,7 +210,7 @@ export function projectScoreV2(score: ScoreV2, index = 0): ParsedScore {
         (result.gestures ??= []).push({ kind: 'vibrato', wide: mark.wide, head: i });
       for (const mark of h.marks) if (mark.kind === 'bend' && 'string' in h) {
         const range = locate(mark.range), positions = heads.map(head => head.position);
-        if (heads[i].bend || heads[i].prebend || positions.some(p => !p || typeof p.fret !== 'number'))
+        if (heads[i].bend || heads[i].prebend || heads[i].release || positions.some(p => !p || typeof p.fret !== 'number'))
           throw new ScoreError('measure', 'A bend needs pitched frets and one contour per string', range);
         const spec = { string: h.string, semitones: mark.semitones, rise: mark.rise, release: mark.release, hold: mark.hold };
         try { new FrettedInstrument(state.tuning, capo).bentAttack(positions as { str: number; fret: number }[], result.base, spec); }
@@ -554,7 +554,8 @@ export function projectScoreV2(score: ScoreV2, index = 0): ParsedScore {
           }
         }
       } else if (mark.kind === 'letRing') {
-        projected.spans.push({ kind: 'letRing', from: mark.first, to: mark.last, range, id: 'letRing-' + mark.first,
+        // Nested spans can start on the same chord and release different strings at different times.
+        projected.spans.push({ kind: 'letRing', from: mark.first, to: mark.last, range, id: 'letRing-' + mark.first + '-' + range.start,
           ...(mark.strings.length && { strings: mark.strings }) });
       } else if (mark.kind === 'slur' || mark.kind === 'palmMute') {
         if (mark.kind === 'palmMute' && mark.strings.some(n => n > state.strings))
