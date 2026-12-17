@@ -18,6 +18,9 @@ const resolvedCases = JSON.parse(execFileSync(process.execPath, ['resolve-consum
 // Hosts can compile and mount every public playback adapter without installing a synth.
 const consumerRequire = createRequire(join(cwd, 'package.json'));
 assert.throws(() => consumerRequire.resolve('spessasynth_lib'), { code: 'MODULE_NOT_FOUND' });
+// Check the installed engine against the package's exact pin, including the build embedded in the JS.
+const installed = JSON.parse(await readFile(join(cwd, 'node_modules/vextab/package.json'), 'utf8'));
+assert.equal(consumerRequire('vexflow').BUILD.VERSION, installed.dependencies.vexflow);
 // Exercise the installed CLI through npm's bin link, as a score author would.
 const converted = execFileSync(join(cwd, 'node_modules/.bin/vextab-migrate'), [], {
   cwd, input: 'stave time=1/4\nnotes :q C/4 |', encoding: 'utf8',
@@ -30,7 +33,7 @@ execFileSync(process.execPath, ['-e',"const {parseScore}=require('vextab/parse')
 await writeFile(join(cwd,'consumer.ts'), `import { Div, parseScore, renderScore, renderScorePart, type ScoreV2, type PlaybackPlugin, createSpessaSynthPlayback } from 'vextab/browser';
 import { resolvePart, type ParsedScore, type PartSelector } from 'vextab/resolve';
 import VexFlow from 'vexflow';
-import { Vex } from 'vextab/browser';
+import { Vex, type GuitarEngravingOptions, type PlaybackGuitar, type PlaybackOverlayOptions } from 'vextab/browser';
 if (Vex !== VexFlow) throw Error('Multiple engraving engines');
 const host = document.getElementById('manual')!;
 const score: ScoreV2 = parseScore('meter 1/4 staff { C4 | }');
@@ -45,8 +48,19 @@ renderScorePart(document.getElementById('paper')!, preview, 'notation');
 new Div(document.getElementById('editor')!);
 const screen = renderScore(host, score);
 host.dataset.event = screen.navigation.events[0].label;
+const guitar: GuitarEngravingOptions = { bendLabels: 'whole-tone', attackLabels: 'primary' };
+const overlay: PlaybackOverlayOptions = { smoothBarlines: true };
+const phrase = parseScore('guitar { view tab :h 7/1[bend +1.5 rise=1/2] 5/1[pull] | }');
+const part = document.body.appendChild(document.createElement('div'));
+const guitarView = renderScore(part, phrase, { width: 360, guitar });
+if (![...part.querySelectorAll('text')].some(label => label.textContent === '¾')) throw Error('Missing guitar label');
+guitarView.createPlaybackOverlay(overlay).dispose();
 const example: PlaybackPlugin = { open: () => ({
-  playNote(note) { host.dataset.firstPitch ??= String(note.pitch); },
+  playNote(note) {
+    const position: PlaybackGuitar | undefined = note.guitar;
+    host.dataset.firstPitch ??= String(note.pitch);
+    if (position) host.dataset.firstString ??= String(position.string);
+  },
   stop() {}
 }) };
 const editor = new Div(document.getElementById('embed')!, { player: true, playback: example });
@@ -76,6 +90,7 @@ try {
   assert.equal(await page.locator('#embed textarea').inputValue(), lesson);
   await page.locator('#embed .vextab-play').click();
   await page.locator('#manual[data-first-pitch="64"]').waitFor();
+  assert.equal(await page.locator('#manual').getAttribute('data-first-string'), '1');
   await page.locator('#embed .vextab-stop').click();
   await page.locator('#select').click();
   assert.equal(await page.locator('#embed textarea').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), '0/1');

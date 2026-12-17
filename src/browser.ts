@@ -29,7 +29,7 @@ export type { ScoreLocation, ScoreBounds, ScoreLayoutPosition, ScoreLayoutMap } 
 export * from './playback/performer';
 export { createWebAudioPlayback } from './playback/web-audio';
 export { createSpessaSynthPlayback, type SpessaSynthHost } from './playback/spessasynth';
-export type { PlaybackPlugin, PlaybackSession, PlaybackNote, PitchPoint } from './playback/transport';
+export type { PlaybackPlugin, PlaybackSession, PlaybackNote, PlaybackGuitar, PitchPoint } from './playback/transport';
 export type { PlayerOptions } from './player';
 export type { DivOptions } from './div';
 export type { SheetControls, ControlPosition, ControlSize } from './playback/control-options.mts';
