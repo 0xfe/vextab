@@ -36,7 +36,9 @@ QUnit.module('Open-ended guitar slides', () => {
     }
     const { publication } = renderScorePart(host, score, 'tab');
     assert.deepEqual(directions(publication.pages[0].svg), slopes, 'printed tab');
-    assert.ok(renderScorePart(host, score, 'notation').publication.pages[0].svg.textContent.includes('Slide out toward a higher fret on string 3'));
+    const notation = renderScorePart(host, score, 'notation').publication.pages[0].svg;
+    assert.deepEqual(directions(notation), slopes, 'printed notation');
+    assert.ok(notation.querySelector('metadata').textContent.includes('Slide out toward a higher fret on string 3'));
   });
 
   QUnit.test('The played fret supplies the attack, pitch, duration and source selection', assert => {

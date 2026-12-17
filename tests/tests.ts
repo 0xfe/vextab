@@ -7,6 +7,7 @@ import './part-engraving';
 import './drums';
 import './open-slides';
 import './guitar-techniques';
+import './guitar-engraving';
 import './guitar-playback';
 import './colors';
 import './shared-score';

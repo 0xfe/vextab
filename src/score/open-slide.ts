@@ -1,5 +1,5 @@
 // Engrave a short slide on one guitar string. Its unwritten end has no fixed pitch.
-import { Modifier, TabNote } from 'vexflow';
+import { Modifier, type StaveNote, type TabNote } from 'vexflow';
 import type { OpenSlide } from './model';
 
 /** Keep the free end inside a single string space and clear of the adjacent fret. */
@@ -45,7 +45,7 @@ class OpenSlideMark extends Modifier {
 }
 
 /** Reserve one margin per side, even when several strings of a chord slide together. */
-export function attachOpenSlide(note: TabNote, index: number, slide: OpenSlide): void {
+export function attachOpenSlide(note: TabNote | StaveNote, index: number, slide: OpenSlide): void {
   const mark = new OpenSlideMark(slide);
   const reserved = note.getModifiers().some(m => m instanceof OpenSlideMark && m.getPosition() === mark.getPosition());
   if (!reserved) {

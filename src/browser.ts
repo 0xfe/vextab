@@ -20,6 +20,7 @@ export {
 
 export { parseScore, ScoreError, ScoreV2Error, type ScoreCapacity, type ScoreV2, type ParsedScore, type SourceRange } from './score/parse';
 export { resolvePart, type PartSelector } from './score/resolve';
+export type { GuitarEngravingOptions } from './score/guitar-engraving';
 export { renderScore, renderConductor, renderEdition, renderScorePart, type Part } from './score/layout';
 
 export type { PlaybackOverlay, PlaybackOverlayOptions } from './playback/written-overlay';

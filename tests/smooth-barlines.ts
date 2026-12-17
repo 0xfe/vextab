@@ -1,7 +1,5 @@
 // Exercise smooth external timing against the actual engraved barlines on both drawing surfaces.
 import { parseScore, renderScore } from '../src/browser';
-import { scoreSurfaces } from '../src/playback/geometry';
-import { writtenPlaybackOverlay } from '../src/playback/written-overlay';
 
 QUnit.module('External cursor across barlines', () => {
   QUnit.test('ease only the closing gap on a shared system and preserve note glows and hit testing', assert => {
@@ -23,8 +21,7 @@ QUnit.module('External cursor across barlines', () => {
       ordinary.setPosition(address(1, 31 / 32));
       const expectedGlows = glows();
       ordinary.dispose();
-      const surface = host.querySelector<SVGSVGElement | HTMLCanvasElement>('canvas, svg');
-      const ink = writtenPlaybackOverlay(host, surface, map, view.parts, scoreSurfaces.get(surface).read(), { smoothBarlines: true });
+      const ink = view.createPlaybackOverlay({ smoothBarlines: true });
       const seek = (measure: number, offset: number) => {
         ink.setPosition(address(measure, offset));
         return barX();
@@ -46,8 +43,7 @@ QUnit.module('External cursor across barlines', () => {
   QUnit.test('a short final note keeps its own attack column', assert => {
     const host = document.querySelector('#qunit-fixture').appendChild(document.createElement('div'));
     const view = renderScore(host, parseScore('meter 1/8 staff { :16 C4 :32 D4 E4 | :8 F4 | }'), { width: 480 });
-    const surface = host.querySelector('svg');
-    const ink = writtenPlaybackOverlay(host, surface, view.layoutMap, view.parts, scoreSurfaces.get(surface).read(), { smoothBarlines: true });
+    const ink = view.createPlaybackOverlay({ smoothBarlines: true });
     const last = { partIndex: 0, measure: 1, offset: '3/32' };
     ink.setPosition(last);
     const bar = host.querySelector<SVGLineElement>('.vextab-playback-ink line');

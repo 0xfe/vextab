@@ -1,7 +1,5 @@
 // Describe measured chord and lyric marks, and draw the score's low-to-high chord-frame key.
 import { lyrics } from './verses';
-import { describeOpenSlide } from './open-slide';
-import { describePrebend } from './music';
 import { Fraction, type EasyScoreMeasureSpec } from 'vexflow';
 import type { Measure, ParsedScore } from './model';
 import { ScoreError, type SourceRange } from './source';
@@ -13,30 +11,22 @@ type Register = (id: string, range: SourceRange, event: string) => string;
 
 /** Use note IDs so Publication can recreate the same marks in a fresh composition. */
 export function leadMarks(measure: Measure, staff: 'notation' | 'tab', noteId: (id: string) => string,
-  labelTechniques: boolean, publication = false, guitarChordLane = false, extensions = new Map<number, string>()): Pick<EasyScoreMeasureSpec, 'chords' | 'verses'> {
+  publication = false, guitarChordLane = false, extensions = new Map<number, string>()): Pick<EasyScoreMeasureSpec, 'chords' | 'verses'> {
   const chords: EasyScoreMeasureSpec['chords'][number][] = [];
   const verses: EasyScoreMeasureSpec['verses'][number][] = [];
   for (const voice of measure.voices) {
     const lanes = new Map<string, VerseSyllable[]>();
     for (const [i, event] of voice.events.entries()) {
       const note = noteId(event.id);
-      // Publication accepts plain descriptors. String techniques travel as playing instructions.
-      // The part names its string and release alongside any chord symbol at the same onset.
+      // Guitar techniques are attached to their heads in both screen and print.
       const labels = event.chord ? [event.chord.text] : [];
-      if (labelTechniques) for (const head of event.heads) {
-        if ((head.connection || head.hammer) && staff === 'tab') {
-          labels.push(head.connection === 'pull' ? 'P' : head.connection === 'slide' ? 'Slide' : 'H');
-        }
-        if (head.openSlide && staff === 'notation') labels.push(describeOpenSlide(head.openSlide, head.position.str));
-        if (head.prebend) labels.push(describePrebend(head.prebend, head.position.str));
-      }
       if (publication) {
         for (const gesture of event.gestures ?? []) {
           if ('direction' in gesture) {
             // Piano parts and polyphonic guitar already print the stroke itself.
             if (!measure.state.piano && !guitarChordLane) labels.push(gesture.kind + ' ' + gesture.direction);
           }
-          else labels.push(gesture.kind === 'tap' ? 'T' : gesture.wide ? 'Wide vibrato' : 'Vibrato');
+          else if (gesture.kind === 'tap' && staff !== 'tab') labels.push('T');
         }
       }
       if (event.harmony && labels.length === 1) chords.push({ note, harmony: event.harmony });

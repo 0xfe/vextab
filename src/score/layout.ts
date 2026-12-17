@@ -1,6 +1,6 @@
 // Project the shared score into fresh VexFlow objects for each screen or publication view.
 import { staveRow, printedGeometry, scoreSurfaces, type PrintAnchor, type Geometry } from '../playback/geometry';
-import { writtenPlaybackOverlay, type PlaybackOverlay } from '../playback/written-overlay';
+import { writtenPlaybackOverlay, type PlaybackOverlay, type PlaybackOverlayOptions } from '../playback/written-overlay';
 import { scoreLayoutMap, screenClientPoint, type ScoreLayoutMap } from './layout-map';
 import { lyrics } from './verses';
 import { editionSettings, type EditionOptions } from './editions';
@@ -9,7 +9,8 @@ import type { ScoreV2 } from './grammar2/model';
 import { attachHeadMarks, typedFingering } from './head-marks';
 import { pianoTextLanes, TextLanes } from './text-lanes';
 import { drumKit } from './drums';
-import { attachOpenSlide, describeOpenSlide } from './open-slide';
+import { guitarNotation, writtenBend, type GuitarEngravingOptions, type GuitarView } from './guitar-engraving';
+import { attachOpenSlide } from './open-slide';
 import { inkStyle, setFretPaper } from './color';
 import { conductorSpec, instrumentComposition, instrumentLabel, selectedPart, type PartSelector } from './conductor';
 import { drawHeading, ossiaNotes } from './score-details';
@@ -17,9 +18,9 @@ import { headingWeight, scoreMusicFont, scoreTextFont, withScoreFonts } from './
 import VexFlow, {
   AlternatingTremolo, GraceNoteGroup, GraceTabNote, Ornament, TextDynamics, Clef, FretDiagram, Registry, Fraction, Annotation, Stroke, Vibrato, Articulation, Modifier, TabSlide, Barline, StaveNote, TabNote, TabTie, Factory, FrettedInstrument, Publication, ScoreNavigation, SVGContext, CanvasContext,
   type Note, type CompositionMark, type ContinuousSpan, type EasyScoreComposition, type EasyScoreCompositionSpec, type EasyScoreContent,
-  type EasyScoreVoiceSpec, type NotationIdentity, type PublicationOptions, type ScoreHitRegion, type ScoreReadingEvent,
+  type EasyScoreVoiceSpec, type PublicationOptions, type ScoreHitRegion, type ScoreReadingEvent,
 } from 'vexflow';
-import { describePrebend, makePrebend } from './music';
+import { makePrebend } from './music';
 import { leadMarks, openingFrames } from './lead';
 import type { Attack, Measure, MeasureVoice, ParsedScore, PianoHand, ScoreSpan } from './model';
 import { ScoreError, type SourceRange } from './source';
@@ -68,32 +69,6 @@ class Sources {
   sourceFor = (projection: string): string | undefined => this.ids[projection];
 }
 
-/** Ask the instrument for string identities, dead heads and a selected-string bend.
- * The compiler owns written spelling, including explicit pitch overrides and the key. */
-function guitarNotation(event: Attack, instrument: FrettedInstrument) {
-  const physical = event.heads.flatMap((h, index) => h.position ? [{ ...h.position, displayKey: h.written, index }] : []);
-  const labels: NotationIdentity[] = [];
-  if (event.bend) {
-    const pitched = physical.map(p => ({ str: p.str, fret: Number(p.fret) }));
-    labels.push(...instrument.attack(physical, event.base).note.notation);
-    const contours = event.heads.some(h => h.bend)
-      ? event.heads.flatMap(h => h.bend && !h.tiedBendStart ? [h.bend] : []) : [event.bend.spec];
-    for (const contour of contours) {
-      labels.push(...instrument.bentAttack(pitched, event.base, contour).note.notation.filter(mark => mark.bend));
-    }
-  } else if (physical.length) {
-    for (const mark of instrument.attack(physical, event.base).note.notation) {
-      labels.push({ ...mark, index: physical[mark.index].index });
-    }
-  }
-  event.heads.forEach((h, index) => {
-    if (h.openSlide) labels.push({ kind: 'technique', id: 'open-slide', index, label: describeOpenSlide(h.openSlide, h.position.str) });
-    if (h.prebend) labels.push({ kind: 'technique', id: 'pre-bend', index, label: describePrebend(h.prebend, h.position.str) });
-    if (!h.position && h.sounding === null) labels.push({ kind: 'unpitched', id: 'slash', label: 'Rhythm slash', index });
-  });
-  return labels;
-}
-
 /** An authored beam crossing piano staves needs opposite stems to reach the shared beam. */
 function crossStaffBeamStems(voice: MeasureVoice) {
   const stems = new Map<Attack, number>();
@@ -109,7 +84,7 @@ function crossStaffBeamStems(voice: MeasureVoice) {
 }
 
 /** Both projections use the written duration, including dots before tuplet scaling. */
-function voiceSpec(voice: MeasureVoice, measure: Measure, staff: Staff, sources: Sources): EasyScoreVoiceSpec {
+function voiceSpec(voice: MeasureVoice, measure: Measure, staff: Staff, sources: Sources, guitar: GuitarView): EasyScoreVoiceSpec {
   const direction = voice.stem;
   const stemDirection = direction ? (direction === 'up' ? 1 : -1) : staff === 'tab' ? voice.tabDirection : undefined;
   const instrument = new FrettedInstrument(measure.state.tuning, measure.state.capo);
@@ -135,7 +110,7 @@ function voiceSpec(voice: MeasureVoice, measure: Measure, staff: Staff, sources:
       const hit = (measure.state.kit ?? drumKit).note(event.heads.map(head => head.drum), event.base, event.stem ?? direction);
       return { id, note: { ...hit, dots: event.dots, headSource: rhythm.headSource } };
     }
-    const notation = guitarNotation(event, instrument);
+    const notation = guitarNotation(event, instrument, staff === 'tab', guitar);
     const keys = event.heads.map(h => h.position?.fret === 'X' ? h.written + '/X' : h.written);
     if (staff === 'tab') {
       return { id, tab: { ...rhythm, keys, notation, positions: event.heads.map(h => ({ ...h.position! })) }, drawStem: voice.tabStems && !['w', '1'].includes(event.base) };
@@ -205,14 +180,12 @@ function writtenEndBar(measure: Measure) {
 }
 
 /** Retain declarative descriptors only. Every independently composed part gets fresh native objects. */
-function project(parsed: ParsedScore, part: Part, width: number, publication = false) {
+function project(parsed: ParsedScore, part: Part, width: number, options: GuitarEngravingOptions = {}, publication = false) {
   const staves = projections(parsed, part);
-  if (!staves.includes('tab')) {
-    for (const m of parsed.measures) for (const v of m.voices) {
-      const bend = v.events.find(e => e.bend)?.bend;
-      if (bend) throw new ScoreError('fixed-layout', 'A timed bend contour needs a tab staff', bend.range);
-    }
-  }
+  const guitar: GuitarView = {
+    owner: parsed.instrument?.id ?? parsed.measures[0].voices[0].events[0]?.id.split('.')[0] ?? 'guitar',
+    hasTab: staves.includes('tab'), options,
+  };
   const sources = new Sources(parsed.source);
   const eventId = sources.id;
   const heading = parsed.layout?.heading;
@@ -276,9 +249,9 @@ function project(parsed: ParsedScore, part: Part, width: number, publication = f
           showTimeSignature: m.state.showTime && !(staff === 'tab' && staves.includes('notation')),
           endBarline: writtenEndBar(m),
           ...(showMarks && leadMarks({ ...m, voices }, staff === 'tab' ? 'tab' : 'notation',
-            id => eventId(staff, id), publication || !staves.includes('tab'), publication, guitarChordLane, extensions)),
+            id => eventId(staff, id), publication, guitarChordLane, extensions)),
           voices: [
-            ...voices.map((v, index) => v.events.length ? voiceSpec(v, m, staff, sources)
+            ...voices.map((v, index) => v.events.length ? voiceSpec(v, m, staff, sources, guitar)
               : { notes: [{ id: eventId(staff, 'blank-' + m.number + '-' + index), skip: 'w' }] }),
             ...(m.state.piano && staves.length === 2 ? pianoTextLanes(m.text ?? [], staff === 'left', parsed.layout?.staffDistance ?? 9)
               : staff === staves[0] ? m.text ?? [] : []).flatMap(lane =>
@@ -310,7 +283,8 @@ function project(parsed: ParsedScore, part: Part, width: number, publication = f
       if (!sources.ids[from]) continue;
       spans.push({ kind: 'tie', id: sources.project(staff, tie.id, tie.range), from,
         to: eventId(staff, tie.to), side: staff === 'tab' ? undefined : tie.side ?? notationTieSides.get(tie.from) ?? notationTieSides.get(tie.to),
-        ...(staff === 'tab' && tie.bend && { bend: tie.bend, string: tie.string }), fromHead: tie.fromHead, toHead: tie.toHead });
+        ...(tie.bend && (staff === 'tab' || !guitar.hasTab) && { bend: writtenBend(tie.bend, options), string: tie.string }),
+        fromHead: tie.fromHead, toHead: tie.toHead });
     }
   }
   for (const mark of parsed.spans ?? []) {
@@ -328,7 +302,8 @@ function project(parsed: ParsedScore, part: Part, width: number, publication = f
     if (mark.kind === 'continuousBeam' || mark.kind === 'crescendo' || mark.kind === 'diminuendo') {
       for (const staff of staves) {
         const from = eventId(staff, mark.from), to = eventId(staff, mark.to);
-        if (!sources.ids[from] || !sources.ids[to] || staff === 'tab') continue;
+        if (!sources.ids[from] || !sources.ids[to]) continue;
+        if (staff === 'tab' && (mark.kind === 'continuousBeam' || staves.includes('notation'))) continue;
         spans.push({ kind: mark.kind === 'continuousBeam' ? 'beam' : mark.kind, from, to,
           ...('niente' in mark && { niente: mark.niente }), ...(mark.side && { side: mark.side }),
           id: sources.project(staff, mark.id, mark.range) });
@@ -340,8 +315,11 @@ function project(parsed: ParsedScore, part: Part, width: number, publication = f
         if (staff === 'tab') continue; // Native tab ties require equal frets. Draw the guitar gesture after layout.
         const from = eventId(staff, mark.from);
         if (!sources.ids[from]) continue;
-        spans.push({ kind: mark.kind === 'glissando' ? 'glissando' : 'tie', id: sources.project(staff, mark.id, mark.range), from, to: eventId(staff, mark.to),
-          fromHead: mark.fromHead, toHead: mark.toHead });
+        // These are changing pitches, even across barlines. Only true ties sustain a pitch.
+        const slide = mark.kind === 'slide' || mark.kind === 'glissando';
+        spans.push({ kind: slide ? 'glissando' : 'slur', id: sources.project(staff, mark.id, mark.range),
+          from, to: eventId(staff, mark.to), fromHead: mark.fromHead, toHead: mark.toHead,
+          ...(!slide && !guitar.hasTab && { text: mark.kind === 'hammer' ? 'H' : 'P' }) });
       }
       continue;
     }
@@ -355,14 +333,11 @@ function project(parsed: ParsedScore, part: Part, width: number, publication = f
       }
       continue;
     }
-    if (mark.kind === 'palmMute' && !staves.includes('tab')) {
-      throw new ScoreError('fixed-layout', 'A string-specific palm mute needs a tab staff', mark.range);
-    }
-    if (mark.kind !== 'palmMute' && mark.kind !== 'volta') continue;
-    const staff = mark.kind === 'palmMute' ? 'tab' : staves[0];
+    if (mark.kind !== 'palmMute' && mark.kind !== 'letRing' && mark.kind !== 'volta') continue;
+    const staff = mark.kind !== 'volta' && guitar.hasTab ? 'tab' : staves[0];
     const id = sources.project(staff, mark.id, mark.range);
     const endpoints = { id, from: eventId(staff, mark.from), to: eventId(staff, mark.to) };
-    if (mark.kind === 'palmMute') spans.push({ ...endpoints, kind: mark.kind, strings: mark.strings });
+    if (mark.kind !== 'volta') spans.push({ ...endpoints, kind: mark.kind, ...(mark.strings && { strings: mark.strings }) });
     else if (staff === 'tab' && rests.has(mark.from) !== rests.has(mark.to)) {
       const first = parsed.measures[mark.firstBar - 1].voices.flatMap(v => v.events);
       const last = parsed.measures[mark.lastBar - 1].voices.flatMap(v => v.events);
@@ -405,14 +380,15 @@ function project(parsed: ParsedScore, part: Part, width: number, publication = f
     }
     spec.continuous.splitChords = pairs;
   }
-  const view = { spec, nativeHeading, frames, staves, sources, eventId, mixedEndings, textLanes, printAnchors: publication ? new Map<string, PrintAnchor>() : undefined, endingRegions: [] as ScoreHitRegion[] };
+  const view = { spec, guitar, nativeHeading, frames, staves, sources, eventId, mixedEndings, textLanes, printAnchors: publication ? new Map<string, PrintAnchor>() : undefined, endingRegions: [] as ScoreHitRegion[] };
   spec.engraving = engraving(parsed, view);
   return view;
 }
 type Projection = ReturnType<typeof project>;
 
-function attachPerformanceMarks(note: StaveNote | TabNote, event: Attack, tab: boolean) {
-  for (const label of event.labels ?? []) {
+function attachPerformanceMarks(note: StaveNote | TabNote, event: Attack, tab: boolean, primary: boolean, guitar: GuitarView) {
+  const showLabels = !guitar.hasTab || primary || guitar.options.attackLabels !== 'primary';
+  for (const label of showLabels ? event.labels ?? [] : []) {
     const annotation = new Annotation(label.text).setVerticalJustification(label.position === 'below' ? Annotation.VerticalJustify.BOTTOM : Annotation.VerticalJustify.TOP);
     annotation.setFont(label.family ?? scoreTextFont(), label.size ?? 12, label.style === 'bold' ? 'bold' : undefined, label.style === 'italic' ? 'italic' : undefined);
     if (label.ink) annotation.setStyle(inkStyle(label.ink));
@@ -422,7 +398,7 @@ function attachPerformanceMarks(note: StaveNote | TabNote, event: Attack, tab: b
     if (gesture.kind === 'tap') {
       if (tab) note.addModifier(new Annotation('T'), 0);
     } else if (gesture.kind === 'vibrato') {
-      if (tab) note.addModifier(new Vibrato().setVibratoWidth(gesture.wide ? 28 : 18), 0);
+      if (tab || !guitar.hasTab) note.addModifier(new Vibrato().setVibratoWidth(gesture.wide ? 28 : 18), gesture.head ?? 0);
     } else if (gesture.kind === 'stroke') {
       note.addModifier(new Articulation(gesture.direction === 'up' ? 'a|' : 'am').setPosition(Modifier.Position.BELOW), 0);
     } else if ('direction' in gesture) {
@@ -433,7 +409,7 @@ function attachPerformanceMarks(note: StaveNote | TabNote, event: Attack, tab: b
 }
 
 /** Attach source-owned modifiers before VexFlow builds voices and measures their ink. */
-function prepareAttack(note: Note, event: Attack, staff: Staff, voice: MeasureVoice, primary: boolean) {
+function prepareAttack(note: Note, event: Attack, staff: Staff, voice: MeasureVoice, primary: boolean, guitar: GuitarView) {
   if (event.grace?.positions && note instanceof TabNote) {
     const frets = event.grace.positions.map(positions => new GraceTabNote({ positions, duration: '16' }));
     const group = new GraceNoteGroup(frets).setPosition(event.grace.side === 'before' ? Modifier.Position.LEFT : Modifier.Position.RIGHT);
@@ -452,7 +428,7 @@ function prepareAttack(note: Note, event: Attack, staff: Staff, voice: MeasureVo
     const side = voice.hand === 'right' && event.displayHand === 'left' ? Annotation.VerticalJustify.TOP : Annotation.VerticalJustify.BOTTOM;
     note.addModifier(new Annotation(glyphs).setFont(scoreMusicFont(), 15).setVerticalJustification(side), 0);
   }
-  attachPerformanceMarks(note as StaveNote | TabNote, event, staff === 'tab');
+  attachPerformanceMarks(note as StaveNote | TabNote, event, staff === 'tab', primary, guitar);
   if (event.color) {
     note.setStyle(inkStyle(event.color));
     if (note instanceof StaveNote) note.setLedgerLineStyle(inkStyle(event.color));
@@ -463,10 +439,14 @@ function prepareAttack(note: Note, event: Attack, staff: Staff, voice: MeasureVo
     const built = note instanceof StaveNote && !head.drum ? typedFingering(head.marks, event.heads) : undefined;
     attachHeadMarks(note, index, head.marks.filter(mark => mark !== built), staff === 'tab', true);
   });
-  if (note instanceof TabNote) {
+  if (note instanceof TabNote || (!guitar.hasTab && note instanceof StaveNote)) {
     event.heads.forEach((head, index) => {
       if (head.openSlide) attachOpenSlide(note, index, head.openSlide);
-      if (head.prebend) note.addModifier(makePrebend(head.prebend), index);
+      if (head.prebend) {
+        const mark = makePrebend(head.prebend, guitar.options.bendLabels === 'whole-tone');
+        if (guitar.options.bendFont) mark.setFont({ ...mark.fontInfo, ...guitar.options.bendFont });
+        note.addModifier(mark, index);
+      }
     });
   }
   if (staff === 'tab' && !voice.tabStems && !event.heads.length) note.renderOptions.draw = false;
@@ -523,6 +503,9 @@ function placeTabEndings(parsed: ParsedScore, view: Projection, composition: Eas
 
 /** Attach alternating tremolos and guitar connections after their native stem and string positions settle. */
 function placePairs(parsed: ParsedScore, view: Projection, notes: Map<string, Note>, add: (mark: CompositionMark) => void) {
+  // Each stave in a row has its own instance. Group by physical row so that
+  // adjacent measures and voices contribute to the same label placement.
+  const rows = new Map<number, { mark: TabTie; source: TabNote; head: number }[]>();
   for (const span of parsed.spans) for (const staff of view.staves) {
     const first = notes.get(view.eventId(staff, span.from)), last = notes.get(view.eventId(staff, span.to));
     if (!first || !last) continue;
@@ -537,11 +520,21 @@ function placePairs(parsed: ParsedScore, view: Projection, notes: Map<string, No
       const mark = span.kind === 'slide' || span.kind === 'glissando' ? new TabSlide(ends, up ? TabSlide.SLIDE_UP : TabSlide.SLIDE_DOWN)
         : !firstNote ? new TabTie(ends) : span.kind === 'pull' ? TabTie.createPulloff(ends) : TabTie.createHammeron(ends);
       if (firstNote && (span.kind === 'hammer' || span.kind === 'pull')) mark.setFont({ ...mark.fontInfo, family: scoreTextFont(), weight: headingWeight() });
+      const font = view.guitar.options.techniqueFont;
+      if (font) mark.setFont({ ...mark.fontInfo, ...font });
       const source = firstNote ?? lastNote;
-      add({ source, head: firstNote ? span.fromHead : span.toHead, bounds: mark.getRibbonBounds(), draw: ctx => mark.setContext(ctx).draw() });
+      const y = source.getStave().getY();
+      if (!rows.has(y)) rows.set(y, []);
+      rows.get(y).push({ source, mark, head: firstNote ? span.fromHead : span.toHead });
     };
     if (first.getStave().getY() === last.getStave().getY()) fragment(first, last);
     else { fragment(first); fragment(undefined, last); }
+  }
+  for (const row of rows.values()) {
+    TabTie.layoutLabels(row.map(item => item.mark));
+    for (const { mark, source, head } of row) {
+      add({ source, head, bounds: mark.getBoundingBox(), draw: ctx => mark.setContext(ctx).draw() });
+    }
   }
 }
 
@@ -554,7 +547,7 @@ function engraving(parsed: ParsedScore, view: Projection): EasyScoreCompositionS
   return {
     prepareNote(options, note) {
       const entry = events.get(options.id);
-      if (entry) prepareAttack(note, entry.event, entry.staff, entry.voice, entry.staff === view.staves[0]);
+      if (entry) prepareAttack(note, entry.event, entry.staff, entry.voice, entry.staff === view.staves[0], view.guitar);
       else view.textLanes.prepare(options.id, note);
     },
     place(composition, add) {
@@ -612,7 +605,7 @@ function hiddenNotes(parsed: ParsedScore, view: Projection) {
   return hidden;
 }
 
-type ScreenOptions = { width?: number; renderer?: 'svg' | 'canvas' };
+type ScreenOptions = { width?: number; renderer?: 'svg' | 'canvas'; guitar?: GuitarEngravingOptions };
 
 /** A native part view borrows the conductor's systems and owns just its stave columns. */
 type ScreenInstrument = { partIndex: number; score: ParsedScore; view: Projection; local: EasyScoreComposition };
@@ -686,9 +679,9 @@ function renderParts(host: HTMLElement, scores: ParsedScore[], part: Part, optio
   const parsed = scores[0];
   const width = options.width ?? parsed.layout?.width ?? (host.clientWidth || 640);
   if (!Number.isFinite(width) || width <= 20) throw new RangeError('Score width must exceed 20 pixels');
-  const views = scores.map(score => project(score, part, width - 20));
+  const views = scores.map(score => project(score, part, width - 20, options.guitar));
   const specs = views.map(view => view.spec);
-  const spec = conductor ? conductorSpec(scores, specs) : specs[0];
+  const spec = conductor ? conductorSpec(scores, specs, options.guitar?.brackets === 'outer') : specs[0];
   const surface = document.createElement('div');
   const canvas = options.renderer === 'canvas' ? surface.appendChild(document.createElement('canvas')) : undefined;
   const ctx = canvas ? new CanvasContext(canvas.getContext('2d')) : new SVGContext(surface);
@@ -823,7 +816,9 @@ function renderParts(host: HTMLElement, scores: ParsedScore[], part: Part, optio
   return { score: parsed, parts: scores, composition, navigation, hitTest, tabRegions, extraRegions, diagnostics, rangeFor, headRangeFor,
     get layoutMap(): ScoreLayoutMap { return getLayoutMap(); },
     /** Mount the guide's playback bar and sounding-head glows for an external clock. */
-    createPlaybackOverlay(): PlaybackOverlay { return writtenPlaybackOverlay(surface, music, getLayoutMap(), scores, readGeometry()); },
+    createPlaybackOverlay(options?: PlaybackOverlayOptions): PlaybackOverlay {
+      return writtenPlaybackOverlay(surface, music, getLayoutMap(), scores, readGeometry(), options);
+    },
     sourceFor: (id: string): string | undefined => sources[id] };
 }
 
@@ -890,11 +885,11 @@ function publish(host: HTMLElement, scores: ParsedScore[], parts: Part[], option
   conductor: boolean; donors: number[]; edition: ReturnType<typeof editionSettings>; document: ScoreV2;
 }) {
   const parsed = scores[0];
-  const views = scores.map((score, i) => project(score, parts[i], 600, true));
-  const spec = views.length > 1 ? conductorSpec(scores, views.map(v => v.spec)) : views[0].spec;
+  const { compressRests, guitar, ...paper } = options;
+  const views = scores.map((score, i) => project(score, parts[i], 600, guitar, true));
+  const spec = views.length > 1 ? conductorSpec(scores, views.map(v => v.spec), context?.conductor && guitar?.brackets === 'outer') : views[0].spec;
   if (!context?.conductor) spec.continuous.boundaries = views[0].spec.continuous.boundaries;
   if (!context?.conductor) spec.continuous.opening = views[0].spec.continuous.opening;
-  const { compressRests, ...paper } = options;
   if (compressRests) {
     // An empty boundary prevents VexFlow from grouping adjacent plain rests. Retain
     // real score changes and pickups, including the first bar after a requested turn.

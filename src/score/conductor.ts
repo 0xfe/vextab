@@ -67,7 +67,7 @@ function boundaries(scores: ParsedScore[], specs: EasyScoreCompositionSpec[]): C
 }
 
 /** Namespace native stave and group IDs while retaining authored note and span IDs in each projection. */
-export function conductorSpec(scores: ParsedScore[], specs: EasyScoreCompositionSpec[]): EasyScoreCompositionSpec {
+export function conductorSpec(scores: ParsedScore[], specs: EasyScoreCompositionSpec[], outerOnly = false): EasyScoreCompositionSpec {
   checkGrid(scores);
   function staveId(part: number, stave: string) {
     const score = scores[part];
@@ -78,7 +78,11 @@ export function conductorSpec(scores: ParsedScore[], specs: EasyScoreComposition
   const staves = specs.flatMap((spec, p) => spec.staves.map(stave => ({ ...stave, id: staveId(p, stave.id),
     measures: stave.measures.map(m => ({ ...m, voices: m.voices.map(v => ({ ...v, notes: typeof v.notes === 'string' ? v.notes :
       v.notes.map(n => typeof n === 'object' && 'stave' in n && typeof n.stave === 'string' ? { ...n, stave: staveId(p, n.stave) } : n) })) })) })));
-  const groups = specs.flatMap((spec, p) => spec.continuous.groups.map(g => ({ ...g, first: staveId(p, g.first), last: staveId(p, g.last) })));
+  // Filter before layout so hidden hooks reserve no width. Piano braces and
+  // authored ensemble groups keep their identities and barline policies.
+  const groups = specs.flatMap((spec, p) => spec.continuous.groups
+    .filter(g => !(outerOnly && scores.length > 1 && g.first === 'notation' && g.last === 'tab'))
+    .map(g => ({ ...g, first: staveId(p, g.first), last: staveId(p, g.last) })));
   const selection = new Map(scores.map((s, i) => [s.instrument?.id, i]));
   const declared = scores[0].groups ?? [];
   for (const group of declared) {

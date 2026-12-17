@@ -13,7 +13,9 @@ export function midiPitch(key: string): number | undefined {
 }
 
 /** Use guitar bend amounts in both the tab arrow and the printed playing instruction. */
-function bendAmount(semitones: number): string {
+export function bendAmount(semitones: number, wholeTone = false): string {
+  if (wholeTone && semitones === 0.5) return '¼';
+  if (wholeTone && semitones === 1.5) return '¾';
   return semitones === 1 ? '½' : semitones === 2 ? 'full' : semitones + ' st';
 }
 
@@ -23,8 +25,8 @@ export function describePrebend(prebend: Prebend, string: number): string {
 }
 
 /** A vertical arrow starts at the attack; a following downstroke returns to its fret. */
-export function makePrebend({ semitones, release }: Prebend): Bend {
-  const phrase = [{ type: Bend.PREBEND, text: bendAmount(semitones) }];
+export function makePrebend({ semitones, release }: Prebend, wholeTone = false): Bend {
+  const phrase = [{ type: Bend.PREBEND, text: bendAmount(semitones, wholeTone) }];
   if (release) phrase.push({ type: Bend.DOWN, text: '' });
   return new Bend(phrase);
 }

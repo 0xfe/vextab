@@ -1,9 +1,10 @@
 // Resolve authored print settings against an edition target and explicit caller overrides.
+import type { GuitarEngravingOptions } from './guitar-engraving';
 import type { PublicationOptions } from 'vexflow';
 import type { Edition, ScoreV2 } from './grammar2/model';
 
 /** All dimensions are millimeters. Explicit arrays replace the corresponding authored list. */
-export type EditionOptions = Omit<PublicationOptions, 'staves'> & { compressRests?: boolean };
+export type EditionOptions = Omit<PublicationOptions, 'staves'> & { compressRests?: boolean; guitar?: GuitarEngravingOptions };
 
 /** Scalar values inherit, margins merge per side, and authored measure directives accumulate. */
 export function editionSettings(document: ScoreV2, target: number | 'conductor', overrides: EditionOptions) {

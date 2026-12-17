@@ -191,8 +191,10 @@ QUnit.module('Responsive studies', () => {
       const { publication } = renderScorePart(target, parsed, part);
       const page = publication.pages[0].svg;
       const text = [...page.querySelectorAll('text')].map(el => el.textContent);
-      assert.ok(text.includes('Pre-bend ½ on string 3, release'), part);
-      assert.ok(text.includes('Pre-bend full on string 3'), part);
+      assert.ok(text.includes('½') && text.includes('full'), part + ' shows compact amounts');
+      assert.notOk(text.some(t => t.startsWith('Pre-bend')), 'omit prose from the chord lane');
+      assert.ok(page.querySelector('metadata').textContent.includes('Pre-bend ½ on string 3, release'), part);
+      assert.ok(page.querySelector('metadata').textContent.includes('Pre-bend full on string 3'), part);
       assert.ok(page.querySelector('metadata').textContent.includes('pre-bend'), part);
     }
   });
