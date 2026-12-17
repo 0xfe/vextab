@@ -8,6 +8,27 @@ function firstAttack(source: string) {
 }
 
 QUnit.module('Guitar technique resolution', () => {
+  QUnit.test('a bend may start on a tied chord member without sounding its partner again', assert => {
+    const part = resolvePart(parseScore('meter 2/4 guitar { :q (7/1 5/2) (5/2[tie] 7/1[tie,bend +2 rise=1/2]) | }'));
+    const events = scorePerformance(part, 120).events;
+    assert.deepEqual(events.map(e => e.notes.length), [2, 0]);
+    const [bent, steady] = events[0].notes;
+    assert.deepEqual([bent.pitch, bent.duration, bent.velocity], [71, 1, 100]);
+    assert.deepEqual(bent.bend, [{ time: .5, semitones: 0 }, { time: .75, semitones: 2 }]);
+    assert.deepEqual([steady.pitch, steady.duration, steady.bend], [64, 1, undefined]);
+  });
+
+  QUnit.test('a late bend can release on a further continuation across the barline', assert => {
+    const part = resolvePart(parseScore('meter 2/4 guitar { :q 7/1 7/1[tie,bend +2 rise=1/2] | :h 7/1[tie,release hold=1/4 release=3/4] | }'));
+    const notes = scorePerformance(part, 120).events.flatMap(e => e.notes);
+    assert.equal(notes.length, 1);
+    assert.equal(notes[0].duration, 2);
+    assert.deepEqual(notes[0].bend, [
+      { time: .5, semitones: 0 }, { time: .75, semitones: 2 },
+      { time: 1.25, semitones: 2 }, { time: 1.75, semitones: 0 },
+    ]);
+  });
+
   QUnit.test('a stopped harmonic follows the tuning and transposition on one string', assert => {
     const part = resolvePart(parseScore('guitar { view both :w (7/2[harmonic 19] 0/1) | }'));
     const { heads } = part.measures[0].voices[0].events[0];

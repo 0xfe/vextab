@@ -23,18 +23,26 @@ function seconds(value: string, whole: number) {
   return n / d * whole;
 }
 
-/** Map a measured bend's phase ends to seconds relative to this attack. */
+/** Keep a continuation flat up to its written onset, then bend on its own clock. */
+function appendStringBend(note: PlaybackNote, event: Attack, head: Head, duration: number, offset = 0) {
+  const spec = head.bend ?? event.bend?.spec;
+  if (!spec || spec.string !== head.position?.str) return;
+  const time = (fraction: readonly number[]) => offset + duration * fraction[0] / fraction[1];
+  const points = [...(note.bend ?? [])];
+  const last = points[points.length - 1];
+  if (offset > (last?.time ?? 0)) points.push({ time: offset, semitones: last?.semitones ?? 0 });
+  points.push({ time: time(spec.rise), semitones: spec.semitones });
+  if (spec.hold) points.push({ time: time(spec.hold), semitones: spec.semitones });
+  if (spec.release) points.push({ time: time(spec.release), semitones: 0 });
+  note.bend = points;
+}
+
+/** Pick a new sounding head and apply only its own string contour. */
 function scoreNote(event: Attack, head: Head, duration: number) {
   if (head.midi !== undefined && !event.silent) return { pitch: head.midi, duration, velocity: 100 } as PlaybackNote;
   if (!head.sounding || event.silent) return;
   const note = soundingNote(head.sounding, duration, head.prebend?.release && head.prebend.semitones);
-  const spec = head.bend ?? event.bend?.spec;
-  if (!note || !spec || spec.string !== head.position?.str) return note;
-  const time = (fraction: readonly number[]) => duration * fraction[0] / fraction[1];
-  const points = [{ time: time(spec.rise), semitones: spec.semitones }];
-  if (spec.hold) points.push({ time: time(spec.hold), semitones: spec.semitones });
-  if (spec.release) points.push({ time: time(spec.release), semitones: 0 });
-  note.bend = points;
+  if (note) appendStringBend(note, event, head, duration);
   return note;
 }
 
@@ -316,6 +324,7 @@ export function scorePerformance(score: ParsedScore, tempo: number, mark?: (id: 
         if (tied) {
           if (expressive) tied.note.holdRelease = true;
           tied.note.duration = Math.max(tied.note.duration, time + headDuration - tied.start);
+          appendStringBend(tied.note, attack, head, headDuration, time - tied.start);
           if (tie.bend) {
             const { semitones, hold, release } = tie.bend;
             tied.note.bend = [...(tied.note.bend ?? []),
