@@ -1,5 +1,5 @@
 // Exercise the public guitar projections with fresh native objects on screen and paper.
-import { Bend, TremoloArm, Vibrato } from 'vexflow';
+import { Annotation, Articulation, Bend, TremoloArm, Vibrato } from 'vexflow';
 import { parseScore, renderScore, renderConductor, renderEdition, renderScorePart, resolvePart } from '../src/browser';
 
 /** Connect text to the document so SVG and Canvas use the browser's loaded fonts. */
@@ -44,6 +44,64 @@ QUnit.module('Guitar staff projections', () => {
       }
     }
     assert.throws(() => resolvePart(parseScore('guitar { :w 5/3 | 6/3[tie] | }')), /tie|match/i);
+  });
+
+  QUnit.test('first-system TAB chord symbols fit above the stem and accent', assert => {
+    for (const phrase of [':q 0/6[symbol "Em"] 2/5 2/4', ':h. (0/6 2/5 2/4)[accent,symbol "Em"]']) {
+      for (const view of ['tab', 'both']) {
+        const doc = parseScore('meter 6/8 guitar { view ' + view + ' tabStems on ' + phrase + ' | }');
+        const root = host();
+        const score = renderScore(root, doc, { width: 420, part: view === 'both' ? 'tab' : 'score' });
+        const [chord] = letters(root, 'Em');
+        const top = root.querySelector('svg').getBoundingClientRect().top;
+        assert.ok(chord.getBoundingClientRect().top >= top, 'complete text box inside SVG');
+        const note = score.composition.getNote(score.navigation.events[0].id);
+        assert.ok(ink(chord).bottom + 2 < note.getStemExtents().topY, 'clear of the stem');
+        const accent = modifiers(score).find(mark => mark instanceof Articulation);
+        if (phrase.includes('accent')) assert.ok(ink(chord).bottom + 2 < accent.getInkBounds().y, 'clear of the accent');
+      }
+    }
+  });
+
+  QUnit.test('TAB harmony clears accents and let-ring text without moving the span off its attack', assert => {
+    const phrases = [
+      'off :h. (0/6 2/5 2/4)[accent,symbol "Em"]',
+      'on letRing { :8 (0/6 2/5 2/4)[symbol "Em(add9)"] 0/3 0/2 :q. 2/1 }',
+      'on letRing { :h. (0/6 2/5 2/4)[accent,symbol "Em"] }',
+    ];
+    for (const phrase of phrases) for (const view of ['tab', 'both']) {
+      const root = host();
+      const doc = parseScore('meter 6/8 guitar { view ' + view + ' tabStems ' + phrase + ' | }');
+      const score = renderScore(root, doc, { width: 420, part: view === 'both' ? 'tab' : 'score' });
+      const name = phrase.includes('add9') ? 'Em(add9)' : 'Em';
+      const [chord] = letters(root, name);
+      let bottom = ink(chord).bottom;
+      if (phrase.includes('letRing')) {
+        const [label] = letters(root, 'let ring');
+        assert.ok(bottom + 2 < ink(label).top, 'separate text lines');
+        bottom = ink(label).bottom;
+        const note = score.composition.getNote(score.navigation.events[0].id);
+        assert.closeTo(fragments(score)[0].x1, note.getAbsoluteX(), 0.01, 'span starts at the attack');
+        const page = renderScorePart(host(), doc, 'tab').publication.pages[0].svg;
+        assert.ok(ink(letters(page, name)[0]).bottom + 2 < ink(letters(page, 'let ring')[0]).top, 'printed part');
+      }
+      if (phrase.includes('accent')) {
+        const accent = modifiers(score).find(mark => mark instanceof Articulation);
+        assert.ok(bottom + 2 < accent.getInkBounds().y, 'accent clears the lowest label');
+      }
+    }
+  });
+
+  QUnit.test('a continuing let-ring line clears TAB harmony on a new system in SVG and Canvas', assert => {
+    const doc = parseScore('guitar { view tab tabStems on letRing { :h 0/5 2/4 | break system 2/3[symbol "Am"] 0/2 } | }');
+    for (const renderer of ['svg', 'canvas'] as const) {
+      const view = renderScore(host(), doc, { width: 420, renderer });
+      const chord = modifiers(view).find(mark => mark instanceof Annotation && mark.getText() === 'Am') as Annotation;
+      const line = fragments(view)[1];
+      const box = chord.getTextInk(chord.computeX().x, chord.computeY().y);
+      assert.ok(box.y + box.h + 2 < line.y1 - line.space / 2, renderer);
+      assert.ok(box.y >= view.composition.sheet.getRows()[1].y, 'the new row includes the chord');
+    }
   });
 
   QUnit.test('TAB hairpins keep their tip and side in authored and extracted views', assert => {

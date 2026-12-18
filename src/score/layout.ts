@@ -21,6 +21,7 @@ import VexFlow, {
   type EasyScoreVoiceSpec, type PublicationOptions, type ScoreHitRegion, type ScoreReadingEvent,
 } from 'vexflow';
 import { makePrebend } from './music';
+import { fitTabHarmony } from './tab-chords';
 import { leadMarks, openingFrames } from './lead';
 import type { Attack, Measure, MeasureVoice, ParsedScore, PianoHand, ScoreSpan } from './model';
 import { ScoreError, type SourceRange } from './source';
@@ -705,6 +706,7 @@ function renderParts(host: HTMLElement, scores: ParsedScore[], part: Part, optio
       resize(score.sheet, bottom);
     } };
   }
+  fitTabHarmony(spec);
   const composition = easy.compose(spec);
   let offset = 0;
   const instruments = views.map((view, i) => {
@@ -923,6 +925,7 @@ function publish(host: HTMLElement, scores: ParsedScore[], parts: Part[], option
     return { kind: 'cue', staff: spec.staves[start].id, label: cue.label, measure: cue.measure };
   });
   const locate = locations(parsed.source);
+  fitTabHarmony(spec);
   let publication: ReturnType<Publication['render']>;
   try {
     publication = new Publication(spec).render(host, settings);
