@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
-    "fflate": "0.8.3",
+    "fflate": "0.8.4",
     "saxes": "6.0.0"
   }
 }
