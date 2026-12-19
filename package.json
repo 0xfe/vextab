@@ -38,7 +38,7 @@
         "typescript": "7.0.2",
         "webpack": "5.113.0",
         "webpack-cli": "7.3.1",
-        "webpack-dev-server": "6.2.1",
+        "webpack-dev-server": "6.4.0",
         "zepto-webpack": "1.2.1"
     },
     "bugs": {
